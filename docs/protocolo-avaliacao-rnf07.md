@@ -74,6 +74,34 @@ Um chunk recuperado é **relevante** quando atende simultaneamente: `document_id
   - **por consulta:** `consultas com ao menos 1 chunk proibido / consultas com secoes_proibidas`.
 - **Cobertura de cartões:** verifica que todos os códigos em `knowledge_base/cards/_tipos_desvio.yaml` (incluindo `BREAK_NEEDED`) mapeiam para cartões existentes em `knowledge_base/cards/*.yaml`.
 
+### 3.3. Resultados comparativos das 4 variantes (`k = 3`, `n = 14`)
+
+Medição executada sobre o índice real (`backend/data/chroma` + `knowledge_base/corpus/chunks.jsonl`, `507` chunks, `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `spec-6.5-v2`) via `HybridRetriever` (`BM25Okapi` + ChromaDB + RRF `k=60` fixo da literatura):
+
+> **Nota metodológica (`n = 14`):** o conjunto contém 14 perguntas controladas (**11 consultas gerais** de escritório/OMS com `scope="general"` + **3 consultas específicas** de Anexo I/II com `scope="checkout"` ou `"telemarketing"`). Por ser um conjunto pequeno, nenhum hiperparâmetro (`k_rrf = 60`, pesos ou tokenização) foi ajustado sobre essas perguntas para evitar overfitting; os resultados servem como baseline comparativo de regressão.
+
+#### Consolidado (`n = 14`)
+
+| Modo | Precision@3 | Hit Rate@3 | F1@3 | MRR@3 | Vazamento (chunks) | Vazamento (consultas) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `vector` (baseline sem filtro) | `0.6429` | `0.9286` | `0.7597` | `0.7857` | `0.3095` | `0.6429` |
+| `vector_filtered` | `0.7857` | `1.0000` | `0.8800` | `1.0000` | `0.0000` | `0.0000` |
+| `bm25_filtered` | `0.8095` | `0.9286` | `0.8650` | `0.8929` | `0.0000` | `0.0000` |
+| `hybrid_filtered` (padrão) | `0.8095` | `1.0000` | `0.8947` | `0.9524` | `0.0000` | `0.0000` |
+
+#### Subconjunto Geral — Escritório + OMS (`n = 11`, `scope = "general"`)
+
+| Modo | Precision@3 | Hit Rate@3 | F1@3 | MRR@3 | Vazamento (chunks) | Vazamento (consultas) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `vector` (baseline sem filtro) | `0.5455` | `0.9091` | `0.6818` | `0.7273` | `0.3939` | `0.8182` |
+| `vector_filtered` | `0.7273` | `1.0000` | `0.8421` | `1.0000` | `0.0000` | `0.0000` |
+| `bm25_filtered` | `0.7576` | `0.9091` | `0.8264` | `0.8636` | `0.0000` | `0.0000` |
+| `hybrid_filtered` (padrão) | `0.7576` | `1.0000` | `0.8621` | `0.9394` | `0.0000` | `0.0000` |
+
+#### Subconjunto Anexos Específicos NR-17 (`n = 3`, `scope = "checkout"` / `"telemarketing"`)
+
+Todos os 4 modos obtiveram `Precision@3 = 1.0000`, `Hit Rate@3 = 1.0000`, `F1@3 = 1.0000`, `MRR@3 = 1.0000` e `0.0000` de vazamento cruzado entre Anexo I e Anexo II.
+
 ---
 
 ## 4. Como executar
@@ -89,6 +117,9 @@ uv run --project backend python -m evals.eval_metrics --parte postura
 
 # Parte B: recuperação RAG no índice local + cobertura de cartões
 uv run --project backend --extra rag python -m evals.eval_metrics --parte rag -k 3
+
+# Parte B: comparação das 4 variantes (vector, vector_filtered, bm25_filtered, hybrid_filtered)
+uv run --project backend --extra rag python -m evals.eval_metrics --parte rag -k 3 --comparar-modos
 
 # Ambas as frentes (e salvando JSON opcionalmente)
 uv run --project backend --extra rag python -m evals.eval_metrics --parte tudo -k 3

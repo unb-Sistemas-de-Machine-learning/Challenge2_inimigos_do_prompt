@@ -65,3 +65,4 @@ nav:
   - ADRs:
     - ADR 0001 — Embeddings, Vector Store e Chunking: adr/0001-embeddings-vector-store-e-chunking.md
     - ADR 0002 — Metadados do Índice e Seções: adr/0002-contrato-metadados-indice-e-secoes.md
+    - ADR 0003 — Recuperação Híbrida (BM25 + RRF): adr/0003-recuperacao-hibrida-bm25-rrf.md

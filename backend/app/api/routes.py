@@ -1,16 +1,45 @@
 """Rotas iniciais da API REST do ErgoAI (esqueleto conforme SPEC.md)."""
 
+import os
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, status
 
-from app.schemas.contracts import ChatRequest, FeedbackRequest, PostureEvent
+from app.rag.retriever import HybridRetriever
+from app.schemas.contracts import (
+    ChatRequest,
+    FeedbackRequest,
+    KnowledgeStatusResponse,
+    PostureEvent,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_CHROMA_DIR = REPO_ROOT / "backend" / "data" / "chroma"
+DEFAULT_CORPUS_CHUNKS = REPO_ROOT / "knowledge_base" / "corpus" / "chunks.jsonl"
+DEFAULT_MANIFEST = REPO_ROOT / "knowledge_base" / "processed" / "manifest.json"
 
 router = APIRouter(prefix="/api/v1", tags=["ergoai"])
 
 
-@router.get("/knowledge/status")
-def knowledge_status() -> dict[str, str]:
-    """Consulta o estado da base de conhecimento do RAG."""
-    return {"status": "not_indexed", "detail": "Base de conhecimento ainda não indexada."}
+def _get_knowledge_retriever() -> HybridRetriever:
+    chroma_env = os.getenv("CHROMA_PERSIST_DIR")
+    if chroma_env:
+        chroma_path = Path(chroma_env)
+        if not chroma_path.is_absolute():
+            chroma_path = (REPO_ROOT / "backend" / chroma_path).resolve()
+    else:
+        chroma_path = DEFAULT_CHROMA_DIR
+    return HybridRetriever(
+        chroma_persist_dir=chroma_path,
+        corpus_chunks_path=DEFAULT_CORPUS_CHUNKS,
+        kb_manifest_path=DEFAULT_MANIFEST,
+    )
+
+
+@router.get("/knowledge/status", response_model=KnowledgeStatusResponse)
+def knowledge_status() -> KnowledgeStatusResponse:
+    """Consulta o estado real da base de conhecimento do RAG (ChromaDB, corpus, schema e embedder)."""
+    return KnowledgeStatusResponse(**_get_knowledge_retriever().status())
 
 
 @router.post("/recommendations", status_code=status.HTTP_501_NOT_IMPLEMENTED)

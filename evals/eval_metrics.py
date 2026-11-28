@@ -21,13 +21,20 @@ import yaml
 
 from knowledge_base.cards import DEFAULT_CARDS_DIR, carregar_cartoes
 from knowledge_base.embed import get_embedder
-from knowledge_base.ingest import COLECAO, DEFAULT_INDEX_DIR, DEFAULT_MANIFEST
+from knowledge_base.ingest import (
+    COLECAO,
+    DEFAULT_CORPUS_CHUNKS,
+    DEFAULT_INDEX_DIR,
+    DEFAULT_MANIFEST,
+    inferir_escopo,
+)
 
 EVALS_DIR = Path(__file__).resolve().parent
 DEFAULT_POSTURA_DATASET = EVALS_DIR / "datasets" / "postura_cenarios.json"
 DEFAULT_RAG_DATASET = EVALS_DIR / "datasets" / "rag_perguntas.yaml"
 DEFAULT_RUNNER = EVALS_DIR / "run_posture_engine.mjs"
 
+MODOS_RAG = ("vector", "vector_filtered", "bm25_filtered", "hybrid_filtered")
 CLASSES_POSTURA = ("FORWARD_HEAD", "TOO_CLOSE", "SHOULDER_TILT", "HEAD_TILT")
 
 
@@ -320,6 +327,130 @@ def avaliar_rag(
     return relatorio
 
 
+def _escopo_esperado_pergunta(pergunta):
+    """Infere o escopo esperado da pergunta a partir de `secoes_esperadas` (sem ler `secoes_proibidas`)."""
+    secoes = pergunta.get("secoes_esperadas") or []
+    escopos = {inferir_escopo(s) for s in secoes}
+    if escopos == {"checkout"}:
+        return "checkout"
+    if escopos == {"telemarketing"}:
+        return "telemarketing"
+    return "general"
+
+
+def comparar_modos_rag(
+    rag_dataset_path=DEFAULT_RAG_DATASET,
+    index_dir=DEFAULT_INDEX_DIR,
+    manifest_path=DEFAULT_MANIFEST,
+    corpus_chunks_path=DEFAULT_CORPUS_CHUNKS,
+    cards_dir=DEFAULT_CARDS_DIR,
+    k=3,
+    embedder_override=None,
+    modos=MODOS_RAG,
+):
+    """Avalia lado a lado as 4 variantes do HybridRetriever (vector, vector_filtered, bm25_filtered, hybrid_filtered)."""
+    backend_dir = str(EVALS_DIR.parent / "backend")
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
+    from app.rag.retriever import HybridRetriever
+
+    dados = yaml.safe_load(Path(rag_dataset_path).read_text(encoding="utf-8"))
+    perguntas = dados["perguntas"]
+    gerais = [p for p in perguntas if _escopo_esperado_pergunta(p) == "general"]
+    anexos = [p for p in perguntas if _escopo_esperado_pergunta(p) != "general"]
+
+    retriever = HybridRetriever(
+        chroma_persist_dir=index_dir,
+        corpus_chunks_path=corpus_chunks_path,
+        kb_manifest_path=manifest_path,
+        embedder_override=embedder_override,
+    )
+    st = retriever.status()
+
+    cartoes_por_tipo = {}
+    tipos_oficiais = []
+    cdir = Path(cards_dir)
+    if cdir.exists():
+        tipos_arq = cdir / "_tipos_desvio.yaml"
+        if tipos_arq.exists():
+            tipos_oficiais = yaml.safe_load(tipos_arq.read_text(encoding="utf-8")).get("tipos", [])
+        for _, card in carregar_cartoes(cdir):
+            if card.get("tipo_desvio"):
+                cartoes_por_tipo[card["tipo_desvio"]] = card
+
+    por_modo = {}
+    for modo in modos:
+        recuperados_por_id = {}
+        for p in perguntas:
+            escopo_q = "all" if modo == "vector" else _escopo_esperado_pergunta(p)
+            hits = retriever.retrieve(p["pergunta"], top_k=k, mode=modo, scope=escopo_q)
+            recuperados_por_id[p["id"]] = [
+                {
+                    "document_id": h.document_id,
+                    "section": h.section or "unspecified",
+                    "scope": h.scope,
+                    "page": h.page,
+                }
+                for h in hits
+            ]
+
+        res_total = avaliar_resultados_rag(
+            perguntas, recuperados_por_id, k=k, cartoes_por_tipo=cartoes_por_tipo, tipos_oficiais=tipos_oficiais
+        )
+        res_gerais = avaliar_resultados_rag(gerais, recuperados_por_id, k=k)
+        res_anexos = avaliar_resultados_rag(anexos, recuperados_por_id, k=k)
+        por_modo[modo] = {
+            "total": res_total,
+            "gerais": res_gerais,
+            "anexos": res_anexos,
+        }
+
+    return {
+        "k": k,
+        "total_perguntas": len(perguntas),
+        "n_gerais": len(gerais),
+        "n_anexos": len(anexos),
+        "embedder": st.get("embedder"),
+        "chroma_chunks": st.get("chroma_chunks", 0),
+        "corpus_chunks": st.get("corpus_chunks", 0),
+        "nota_metodologica": (
+            f"Conjunto controlado pequeno (n={len(perguntas)}: {len(gerais)} gerais com scope='general' + "
+            f"{len(anexos)} especificas de Anexo I/II com scope='checkout'/'telemarketing'). "
+            "Parametro RRF k=60 mantido no padrao da literatura sem tuning nas perguntas para evitar overfitting."
+        ),
+        "modos": por_modo,
+    }
+
+
+def imprimir_comparacao_modos_rag(comp):
+    k = comp["k"]
+    print(f"=== COMPARACAO DE MODOS RAG (k={k}, n={comp['total_perguntas']}) ===")
+    print(
+        f"Embedder: {comp['embedder']} | ChromaDB: {comp['chroma_chunks']} chunks | "
+        f"Corpus BM25: {comp['corpus_chunks']} chunks"
+    )
+    print(f"NOTA: {comp['nota_metodologica']}")
+    print("")
+
+    def _bloco(titulo, chave):
+        print(f"-- {titulo} --")
+        print(f"{'Modo':<18} {'Prec@k':>7} {'Hit@k':>7} {'F1@k':>7} {'MRR@k':>7} {'Vaz(chk)':>10} {'Vaz(q)':>10}")
+        print("-" * 72)
+        for modo, dados in comp["modos"].items():
+            r = dados[chave]
+            vaz_c = f"{r['fpr_vazamento_secao_proibida_chunks']:.4f}"
+            vaz_q = f"{r['fpr_vazamento_secao_proibida_consultas']:.4f}"
+            print(
+                f"{modo:<18} {r['precision_at_k']:>7.4f} {r['hit_rate_at_k']:>7.4f} "
+                f"{r['f1_at_k']:>7.4f} {r['mrr']:>7.4f} {vaz_c:>10} {vaz_q:>10}"
+            )
+        print("")
+
+    _bloco(f"CONSOLIDADO (n={comp['total_perguntas']})", "total")
+    _bloco(f"SUBCONJUNTO GERAL / ESCRITORIO + OMS (n={comp['n_gerais']}, scope='general')", "gerais")
+    _bloco(f"SUBCONJUNTO ANEXOS ESPECIFICOS NR-17 (n={comp['n_anexos']}, scope='checkout'/'telemarketing')", "anexos")
+
+
 def imprimir_relatorio_postura(rel):
     m = rel["metricas"]
     print("=== AVALIACAO PARTE A — DESVIOS POSTURAIS (RNF07) ===")
@@ -397,8 +528,14 @@ def main(argv=None):
     ap.add_argument("--rag-dataset", default=str(DEFAULT_RAG_DATASET))
     ap.add_argument("--index-dir", default=str(DEFAULT_INDEX_DIR))
     ap.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    ap.add_argument("--corpus-chunks", default=str(DEFAULT_CORPUS_CHUNKS))
     ap.add_argument("--cards-dir", default=str(DEFAULT_CARDS_DIR))
     ap.add_argument("--embedder", default=None, help="sobrescreve o embedder do manifest (ex.: 'hash' em testes)")
+    ap.add_argument(
+        "--comparar-modos",
+        action="store_true",
+        help="compara lado a lado vector, vector_filtered, bm25_filtered e hybrid_filtered via HybridRetriever",
+    )
     ap.add_argument("--out", default=None, help="grava o relatorio completo em JSON apenas quando informado")
     a = ap.parse_args(argv)
 
@@ -409,16 +546,29 @@ def main(argv=None):
         saida["postura"] = rel_postura
 
     if a.parte in ("rag", "tudo"):
-        rel_rag = avaliar_rag(
-            a.rag_dataset,
-            index_dir=a.index_dir,
-            manifest_path=a.manifest,
-            cards_dir=a.cards_dir,
-            k=a.k,
-            embedder_override=a.embedder,
-        )
-        imprimir_relatorio_rag(rel_rag)
-        saida["rag"] = rel_rag
+        if a.comparar_modos:
+            comp = comparar_modos_rag(
+                a.rag_dataset,
+                index_dir=a.index_dir,
+                manifest_path=a.manifest,
+                corpus_chunks_path=a.corpus_chunks,
+                cards_dir=a.cards_dir,
+                k=a.k,
+                embedder_override=a.embedder,
+            )
+            imprimir_comparacao_modos_rag(comp)
+            saida["rag_comparacao_modos"] = comp
+        else:
+            rel_rag = avaliar_rag(
+                a.rag_dataset,
+                index_dir=a.index_dir,
+                manifest_path=a.manifest,
+                cards_dir=a.cards_dir,
+                k=a.k,
+                embedder_override=a.embedder,
+            )
+            imprimir_relatorio_rag(rel_rag)
+            saida["rag"] = rel_rag
 
     if a.out:
         out_path = Path(a.out)

@@ -1,0 +1,223 @@
+"""Testes unitários do HybridRetriever (BM25Okapi + ChromaDB + filtro `scope` + RRF) e /knowledge/status."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api import routes
+from app.main import app
+from app.rag.retriever import (
+    HybridRetriever,
+    chunks_to_evidence,
+    infer_chunk_scope,
+    resolve_allowed_scopes,
+)
+from app.schemas.contracts import EvidenceItem
+from knowledge_base.ingest import reconstruir_de_chunks
+
+
+def _build_mini_corpus(tmp_path: Path) -> tuple[Path, Path, Path]:
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    chunks_path = corpus_dir / "chunks.jsonl"
+    registros = [
+        {
+            "id": "nr17-geral-1",
+            "text": "17.7.3.1 Os equipamentos devem permitir ajuste da tela e altura do monitor no escritório.",
+            "metadata": {
+                "document_id": "nr17",
+                "title": "NR-17 - Ergonomia",
+                "source": "Ministério do Trabalho e Emprego",
+                "section": "17.7 Trabalho com máquinas, equipamentos e ferramentas manuais",
+                "scope": "general",
+                "page": 7,
+                "url": "https://example.org/nr17",
+                "document_type": "official",
+                "version": "Portaria MTP nº 4.219/2022",
+                "license": "Ato normativo oficial",
+                "chunk": 0,
+            },
+        },
+        {
+            "id": "nr17-anexo1-checkout",
+            "text": "4.4 Pesagem de mercadorias pelo operador de checkout com balança nivelada e monitor no caixa.",
+            "metadata": {
+                "document_id": "nr17",
+                "title": "NR-17 - Ergonomia",
+                "source": "Ministério do Trabalho e Emprego",
+                "section": "Anexo I - Trabalho dos Operadores de Checkout",
+                "scope": "checkout",
+                "page": 11,
+                "url": "https://example.org/nr17",
+                "document_type": "official",
+                "version": "Portaria MTP nº 4.219/2022",
+                "license": "Ato normativo oficial",
+                "chunk": 0,
+            },
+        },
+        {
+            "id": "nr17-anexo2-telemarketing",
+            "text": "3.1 Bancada de teleatendimento com regulagem independente de teclado e altura do monitor de 26 cm.",
+            "metadata": {
+                "document_id": "nr17",
+                "title": "NR-17 - Ergonomia",
+                "source": "Ministério do Trabalho e Emprego",
+                "section": "Anexo II - Trabalho em Teleatendimento/Telemarketing",
+                "scope": "telemarketing",
+                "page": 14,
+                "url": "https://example.org/nr17",
+                "document_type": "official",
+                "version": "Portaria MTP nº 4.219/2022",
+                "license": "Ato normativo oficial",
+                "chunk": 0,
+            },
+        },
+        {
+            "id": "oms-sedentario-1",
+            "text": "Adults should limit sedentary behaviour and replace sitting time with physical activity.",
+            "metadata": {
+                "document_id": "oms2020",
+                "title": "WHO guidelines",
+                "source": "World Health Organization",
+                "section": "unspecified",
+                "scope": "general",
+                "page": 12,
+                "url": "https://example.org/oms2020",
+                "document_type": "official",
+                "version": "2020",
+                "license": "CC BY-NC-SA 3.0 IGO",
+                "chunk": 0,
+            },
+        },
+    ]
+    chunks_path.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in registros) + "\n",
+        encoding="utf-8",
+    )
+    idx_dir = tmp_path / "chroma"
+    manifest_path = tmp_path / "processed" / "manifest.json"
+    reconstruir_de_chunks(
+        chunks_path=chunks_path,
+        index_dir=idx_dir,
+        manifest_path=manifest_path,
+        embedder_name="hash",
+    )
+    return chunks_path, idx_dir, manifest_path
+
+
+def test_correcao_inversao_anexo_i_checkout_e_anexo_ii_telemarketing() -> None:
+    # NR-17: Anexo I = Checkout; Anexo II = Teleatendimento/Telemarketing
+    assert infer_chunk_scope({"section": "Anexo I - Trabalho dos Operadores de Checkout"}) == "checkout"
+    assert infer_chunk_scope({"section": "Anexo II - Trabalho em Teleatendimento/Telemarketing"}) == "telemarketing"
+    assert infer_chunk_scope({"section": "17.6 Mobiliário dos postos de trabalho"}) == "general"
+    assert infer_chunk_scope({"scope": "checkout", "section": "qualquer"}) == "checkout"
+
+    assert resolve_allowed_scopes("auto", "altura do monitor no escritorio") == {"general"}
+    assert resolve_allowed_scopes("auto", "operador de checkout balanca") == {"general", "checkout"}
+    assert resolve_allowed_scopes("auto", "anexo i nr 17") == {"general", "checkout"}
+    assert resolve_allowed_scopes("auto", "pausas em teleatendimento e telemarketing") == {
+        "general",
+        "telemarketing",
+    }
+    assert resolve_allowed_scopes("auto", "anexo ii nr 17") == {"general", "telemarketing"}
+    assert resolve_allowed_scopes("general", "telemarketing") == {"general"}
+    assert resolve_allowed_scopes("checkout", "qualquer") == {"checkout"}
+    assert resolve_allowed_scopes("all", "qualquer") is None
+
+
+def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: Path) -> None:
+    pytest.importorskip("chromadb")
+    chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+    retriever = HybridRetriever(
+        chroma_persist_dir=idx_dir,
+        corpus_chunks_path=chunks_path,
+        kb_manifest_path=manifest_path,
+    )
+
+    # 1) vector (sem filtro) pode retornar chunks de qualquer escopo
+    res_vec = retriever.retrieve("altura do monitor", top_k=4, mode="vector", scope="all")
+    assert len(res_vec) == 4
+    assert {c.scope for c in res_vec} == {"general", "checkout", "telemarketing"}
+
+    # 2) vector_filtered com scope="general" bloqueia checkout e telemarketing no ChromaDB
+    res_vec_f = retriever.retrieve("altura do monitor", top_k=4, mode="vector_filtered", scope="general")
+    assert len(res_vec_f) >= 1
+    assert all(c.scope == "general" for c in res_vec_f)
+
+    # 3) bm25_filtered com scope="general" retorna o chunk geral da NR-17 e bloqueia anexos
+    res_bm25_f = retriever.retrieve("altura do monitor", top_k=3, mode="bm25_filtered", scope="general")
+    assert len(res_bm25_f) == 1
+    assert res_bm25_f[0].chunk_id == "nr17-geral-1"
+    assert res_bm25_f[0].scope == "general"
+
+    # 4) hybrid_filtered combina BM25 + ChromaDB via RRF mantendo filtro de escopo
+    res_hyb = retriever.retrieve("altura do monitor", top_k=3, mode="hybrid_filtered", scope="general")
+    assert len(res_hyb) >= 1
+    assert res_hyb[0].chunk_id == "nr17-geral-1"
+    assert all(c.scope == "general" for c in res_hyb)
+    # RRF determinístico: presente em ambos (BM25 + vetorial) deve ter score > 1/(60+1)
+    assert res_hyb[0].score > round(1.0 / 61.0, 6)
+
+    # Consulta explícita de checkout recupera Anexo I (e não Anexo II)
+    res_chk = retriever.retrieve("operador de checkout balanca", top_k=2, mode="hybrid_filtered", scope="checkout")
+    assert len(res_chk) == 1
+    assert res_chk[0].chunk_id == "nr17-anexo1-checkout"
+
+    # Consulta explícita de teleatendimento recupera Anexo II (e não Anexo I)
+    res_tm = retriever.retrieve("bancada teleatendimento", top_k=2, mode="hybrid_filtered", scope="telemarketing")
+    assert len(res_tm) == 1
+    assert res_tm[0].chunk_id == "nr17-anexo2-telemarketing"
+
+    # Conversão limpa para EvidenceItem com exact_quote literal
+    evidencias = chunks_to_evidence(res_hyb)
+    assert all(isinstance(ev, EvidenceItem) for ev in evidencias)
+    assert evidencias[0].document_id == "nr17"
+    assert evidencias[0].exact_quote == res_hyb[0].text
+
+
+def test_endpoint_knowledge_status_reflete_estado_real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("chromadb")
+    chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+    client = TestClient(app)
+
+    # Caso 1: ChromaDB indexado
+    monkeypatch.setattr(
+        routes,
+        "_get_knowledge_retriever",
+        lambda: HybridRetriever(
+            chroma_persist_dir=idx_dir,
+            corpus_chunks_path=chunks_path,
+            kb_manifest_path=manifest_path,
+        ),
+    )
+    resp_ok = client.get("/api/v1/knowledge/status")
+    assert resp_ok.status_code == 200
+    body_ok = resp_ok.json()
+    assert body_ok["status"] == "indexed"
+    assert body_ok["chroma_chunks"] == 4
+    assert body_ok["corpus_chunks"] == 4
+    assert body_ok["retrieval_mode"] == "hybrid_chroma_bm25"
+    assert body_ok["metadata_schema"] == "spec-6.5-v2"
+    assert body_ok["embedder"] == "hash"
+
+    # Caso 2: ChromaDB ausente, apenas corpus BM25
+    monkeypatch.setattr(
+        routes,
+        "_get_knowledge_retriever",
+        lambda: HybridRetriever(
+            chroma_persist_dir=tmp_path / "inexistente",
+            corpus_chunks_path=chunks_path,
+            kb_manifest_path=manifest_path,
+        ),
+    )
+    resp_bm25 = client.get("/api/v1/knowledge/status")
+    assert resp_bm25.status_code == 200
+    body_bm25 = resp_bm25.json()
+    assert body_bm25["status"] == "not_indexed"
+    assert body_bm25["chroma_chunks"] == 0
+    assert body_bm25["corpus_chunks"] == 4
+    assert body_bm25["retrieval_mode"] == "bm25_corpus"

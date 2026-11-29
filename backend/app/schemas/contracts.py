@@ -76,8 +76,9 @@ class ChatResponse(BaseModel):
     answer: str
     grounded: bool
     confidence: float = Field(ge=0.0, le=1.0)
-    mode: Literal["rag_llm", "rag_extractive", "insufficient_evidence"]
+    mode: Literal["rag_llm", "rag_extractive", "insufficient_evidence", "refused_out_of_scope"]
     evidence: list[EvidenceItem] = Field(default_factory=list)
+    safety: SafetyDecision | None = None
 
 
 class KnowledgeStatusResponse(BaseModel):

@@ -49,6 +49,34 @@
 }
 
 /* ==========================================================================
+   LARGURA TOTAL DO CENTRO E GRID (COBRINDO A TELA TODA)
+   ========================================================================== */
+.md-grid {
+  max-width: 100% !important;
+  width: 100%;
+  padding-left: clamp(1rem, 2.5vw, 2.5rem);
+  padding-right: clamp(1rem, 2.5vw, 2.5rem);
+}
+
+.md-main__inner {
+  margin-top: 1.25rem;
+}
+
+.md-content {
+  max-width: 100%;
+}
+
+.md-content__inner {
+  margin: 0 auto 2rem;
+  padding-top: 0.5rem;
+  max-width: 100%;
+}
+
+.md-typeset {
+  font-size: 0.92rem;
+}
+
+/* ==========================================================================
    CABEÇALHO E NAVEGAÇÃO ESTILO NAVBAR NEO-BRUTALISTA DO ERGOAI
    ========================================================================== */
 .md-header {
@@ -56,6 +84,11 @@
   color: var(--ergo-ink) !important;
   box-shadow: none !important;
   border-bottom: 2px solid var(--ergo-ink);
+}
+
+.md-header__inner {
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
 }
 
 [data-md-color-scheme="slate"] .md-header {
@@ -284,15 +317,15 @@
   border: 3px solid var(--ergo-ink);
   border-radius: 28px;
   box-shadow: 6px 6px 0 var(--ergo-ink);
-  padding: 2.4rem 2.2rem;
+  padding: clamp(2rem, 3vw, 2.8rem) clamp(1.5rem, 3vw, 3rem);
   margin: 0.5rem 0 2.2rem;
   overflow: hidden;
 }
 
 .ergo-doc-hero-grid {
   display: grid;
-  grid-template-columns: 1.35fr minmax(200px, 270px);
-  gap: 1.75rem;
+  grid-template-columns: 1.55fr minmax(230px, 310px);
+  gap: 2.25rem;
   align-items: center;
 }
 
@@ -426,7 +459,7 @@
 
 .ergo-mascot-card img {
   width: 100%;
-  max-width: 210px;
+  max-width: 245px;
   border-radius: 14px;
   display: block;
 }
@@ -448,17 +481,33 @@
    ========================================================================== */
 .ergo-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 1.1rem;
-  margin: 1.25rem 0 2rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 1.25rem 0 2.25rem;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .ergo-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ergo-cards-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ergo-card {
   background: var(--ergo-bg-card);
   border: 2px solid var(--ergo-ink);
   border-radius: 22px;
-  padding: 1.25rem 1.3rem;
+  padding: 1.4rem 1.5rem;
   box-shadow: 4px 4px 0 var(--ergo-ink);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -467,15 +516,19 @@
   box-shadow: 6px 6px 0 var(--ergo-ink);
 }
 
+.ergo-card .ergo-tag {
+  align-self: flex-start;
+}
+
 .ergo-card h3 {
-  margin-top: 0.35rem !important;
-  margin-bottom: 0.45rem !important;
-  font-size: 1.08rem !important;
+  margin-top: 0.55rem !important;
+  margin-bottom: 0.5rem !important;
+  font-size: 1.12rem !important;
 }
 
 .ergo-card p {
-  font-size: 0.85rem;
-  line-height: 1.5;
+  font-size: 0.88rem;
+  line-height: 1.55;
   color: var(--md-default-fg-color--light);
   margin: 0;
 }
@@ -508,9 +561,16 @@
 
 .ergo-showcase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1.25rem;
-  margin: 1.25rem 0 2rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.35rem;
+  margin: 1.25rem 0 2.25rem;
+  align-items: stretch;
+}
+
+@media (max-width: 960px) {
+  .ergo-showcase-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .ergo-shot-card {
@@ -521,18 +581,21 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 
 .ergo-shot-card img {
   width: 100%;
   aspect-ratio: 16 / 10;
   object-fit: cover;
+  object-position: top center;
   border-bottom: 2px solid var(--ergo-ink);
   display: block;
 }
 
 .ergo-shot-body {
-  padding: 0.95rem 1.15rem;
+  padding: 1.05rem 1.25rem;
+  flex: 1;
 }
 
 .ergo-shot-body strong {
@@ -554,6 +617,8 @@
    TABELAS, ADMONITIONS E BLOCOS DE CÓDIGO
    ========================================================================== */
 .md-typeset table:not([class]) {
+  display: table;
+  width: 100%;
   background: var(--ergo-bg-card);
   border: 2px solid var(--ergo-ink);
   border-radius: 16px;

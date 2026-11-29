@@ -1,0 +1,32 @@
+name: Deploy GitHub Pages (MkDocs)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - '.github/workflows/deploy-docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    name: Build e Deploy no gh-pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar MkDocs Material
+        run: pip install --no-cache-dir mkdocs-material
+
+      - name: Publicar documentação no GitHub Pages
+        run: mkdocs gh-deploy --force

@@ -1,4 +1,4 @@
-"""Retriever híbrido (BM25 + ChromaDB via RRF) para a base de conhecimento ErgoAI."""
+"""Retriever híbrido (BM25Okapi + ChromaDB via RRF) com filtro nativo por `scope`."""
 
 from __future__ import annotations
 
@@ -8,13 +8,20 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from rank_bm25 import BM25Okapi
+
+from app.schemas.contracts import EvidenceItem
 
 logger = logging.getLogger(__name__)
 
 COLECAO = "ergonomia"
+RRF_K = 60.0  # Parâmetro padrão da literatura de RRF (fixo, não tunado no conjunto de teste)
+
+RetrievalMode = Literal["vector", "vector_filtered", "bm25_filtered", "hybrid_filtered"]
+ScopeFilter = Literal["auto", "general", "checkout", "telemarketing", "all"]
+VALID_SCOPES = frozenset({"general", "checkout", "telemarketing"})
 
 _STOPWORDS_PT = {
     "a", "ao", "aos", "as", "com", "como", "da", "das", "de", "do", "dos", "e",
@@ -23,8 +30,11 @@ _STOPWORDS_PT = {
     "sem", "ser", "sua", "suas", "um", "uma", "sobre", "devo", "posso",
 }
 
-_ANNEX_I_TERMS = ("telemarketing", "call center", "teleatendimento", "anexo i", "anexo 1")
-_ANNEX_II_TERMS = ("checkout", "operador de caixa", "supermercado", "anexo ii", "anexo 2")
+# NR-17: Anexo I = Operadores de Checkout; Anexo II = Teleatendimento/Telemarketing.
+_CHECKOUT_TERMS = ("checkout", "operador de caixa", "supermercado")
+_TELEMARKETING_TERMS = ("telemarketing", "call center", "teleatendimento")
+_RE_ANEXO_II = re.compile(r"\banexo\s+(?:ii|2)\b", re.I)
+_RE_ANEXO_I = re.compile(r"\banexo\s+(?:i|1)\b", re.I)
 
 
 def normalize_text(text: str) -> str:
@@ -42,6 +52,45 @@ def tokenize(text: str) -> list[str]:
     return [tok for tok in tokens if len(tok) > 1 and tok not in _STOPWORDS_PT]
 
 
+def infer_chunk_scope(meta: dict[str, Any] | None) -> str:
+    """Obtém o escopo de aplicabilidade do chunk (com fallback pela seção para chunks antigos)."""
+    if not meta:
+        return "general"
+    raw_scope = str(meta.get("scope", "")).strip().lower()
+    if raw_scope in VALID_SCOPES:
+        return raw_scope
+    section = str(meta.get("section") or "")
+    if _RE_ANEXO_II.search(section):
+        return "telemarketing"
+    if _RE_ANEXO_I.search(section):
+        return "checkout"
+    return "general"
+
+
+def resolve_allowed_scopes(scope: ScopeFilter, normalized_query: str) -> set[str] | None:
+    """Resolve o conjunto de escopos permitidos (None = sem filtro)."""
+    if scope == "all":
+        return None
+    if scope in VALID_SCOPES:
+        return {scope}
+    # Modo "auto": consultas gerais restringem a "general", liberando anexos apenas se citados na consulta.
+    allowed = {"general"}
+    if _RE_ANEXO_I.search(normalized_query) or any(t in normalized_query for t in _CHECKOUT_TERMS):
+        allowed.add("checkout")
+    if _RE_ANEXO_II.search(normalized_query) or any(t in normalized_query for t in _TELEMARKETING_TERMS):
+        allowed.add("telemarketing")
+    return allowed
+
+
+def _build_chroma_where(allowed_scopes: set[str] | None) -> dict[str, Any] | None:
+    if allowed_scopes is None:
+        return None
+    ordered = sorted(allowed_scopes)
+    if len(ordered) == 1:
+        return {"scope": ordered[0]}
+    return {"scope": {"$in": ordered}}
+
+
 @dataclass(frozen=True)
 class RetrievedChunk:
     """Chunk recuperado com metadados rastreáveis."""
@@ -53,36 +102,43 @@ class RetrievedChunk:
     page: int | None
     text: str
     score: float
+    scope: str = "general"
+
+    def to_evidence_item(self) -> EvidenceItem:
+        """Converte o chunk recuperado para EvidenceItem com `exact_quote` literal."""
+        return EvidenceItem(
+            document_id=self.document_id,
+            source=self.source,
+            section=self.section,
+            page=self.page,
+            exact_quote=self.text,
+        )
 
 
-def _is_annex_allowed(section: str | None, normalized_query: str) -> bool:
-    """Evita vazamento de anexos específicos da NR-17 em consultas gerais de escritório."""
-    if not section:
-        return True
-    sec_norm = normalize_text(section)
-    if "anexo i" in sec_norm and "anexo ii" not in sec_norm:
-        return any(term in normalized_query for term in _ANNEX_I_TERMS)
-    if "anexo ii" in sec_norm:
-        return any(term in normalized_query for term in _ANNEX_II_TERMS)
-    return True
+def chunks_to_evidence(chunks: list[RetrievedChunk]) -> list[EvidenceItem]:
+    """Converte uma lista de chunks recuperados para `GroundedRecommendation.evidence[]`."""
+    return [c.to_evidence_item() for c in chunks if c.text]
 
 
 class HybridRetriever:
-    """Busca híbrida combinando BM25 (corpus JSONL) e ChromaDB vetorial quando disponível."""
+    """Busca híbrida combinando BM25Okapi (corpus JSONL) e ChromaDB vetorial com filtro por `scope` e RRF."""
 
     def __init__(
         self,
         chroma_persist_dir: str | Path,
         corpus_chunks_path: str | Path,
         kb_manifest_path: str | Path | None = None,
+        embedder_override: str | None = None,
     ) -> None:
         self.chroma_persist_dir = Path(chroma_persist_dir)
         self.corpus_chunks_path = Path(corpus_chunks_path)
         self.kb_manifest_path = Path(kb_manifest_path) if kb_manifest_path else None
+        self.embedder_override = embedder_override
 
         self._corpus_records: list[dict[str, Any]] = []
         self._corpus_tokens: list[list[str]] = []
         self._bm25: BM25Okapi | None = None
+        self._embedder_cache: tuple[str, Any] | None = None
         self._load_corpus()
 
     def _load_corpus(self) -> None:
@@ -103,6 +159,21 @@ class HybridRetriever:
         self._corpus_tokens = [tokenize(str(r.get("text", ""))) for r in records]
         self._bm25 = BM25Okapi(self._corpus_tokens)
 
+    def _read_manifest(self) -> dict[str, Any]:
+        candidates = []
+        if self.kb_manifest_path:
+            candidates.append(self.kb_manifest_path)
+        sibling = self.corpus_chunks_path.parent / "manifest.json"
+        if sibling not in candidates:
+            candidates.append(sibling)
+        for path in candidates:
+            if path.exists():
+                try:
+                    return json.loads(path.read_text(encoding="utf-8"))
+                except json.JSONDecodeError:
+                    continue
+        return {}
+
     def _get_chroma_collection(self):
         if not self.chroma_persist_dir.exists():
             return None
@@ -115,22 +186,24 @@ class HybridRetriever:
             return None
 
     def _encode_for_chroma(self, query: str) -> list[list[float]] | None:
-        if not self.kb_manifest_path or not self.kb_manifest_path.exists():
+        embedder_name = self.embedder_override
+        if not embedder_name:
+            manifest = self._read_manifest()
+            embedder_name = manifest.get("parametros", {}).get("embedder", "")
+        if not embedder_name:
             return None
         try:
-            manifest = json.loads(self.kb_manifest_path.read_text(encoding="utf-8"))
-            embedder_name = manifest.get("parametros", {}).get("embedder", "")
-            if not embedder_name:
-                return None
-            from knowledge_base.embed import get_embedder
+            if self._embedder_cache is None or self._embedder_cache[0] != embedder_name:
+                from knowledge_base.embed import get_embedder
 
-            return get_embedder(embedder_name).encode([query])
+                self._embedder_cache = (embedder_name, get_embedder(embedder_name))
+            return self._embedder_cache[1].encode([query])
         except Exception as exc:  # noqa: BLE001 - embedder pode não estar instalado sem --extra rag
             logger.debug("Embedder indisponível para busca vetorial (%s); usando BM25.", exc)
             return None
 
     def status(self) -> dict[str, Any]:
-        """Retorna estado atual dos índices (ChromaDB e corpus BM25)."""
+        """Retorna estado atual dos índices (ChromaDB, corpus BM25, schema e embedder)."""
         col = self._get_chroma_collection()
         chroma_count = 0
         if col is not None:
@@ -140,6 +213,10 @@ class HybridRetriever:
                 chroma_count = 0
 
         corpus_count = len(self._corpus_records)
+        params = self._read_manifest().get("parametros", {})
+        metadata_schema = params.get("metadata_schema")
+        embedder_name = self.embedder_override or params.get("embedder")
+
         if chroma_count > 0:
             mode = "hybrid_chroma_bm25"
             status_val = "indexed"
@@ -162,20 +239,40 @@ class HybridRetriever:
             "chroma_chunks": chroma_count,
             "corpus_chunks": corpus_count,
             "retrieval_mode": mode,
+            "metadata_schema": metadata_schema,
+            "embedder": embedder_name,
         }
 
-    def retrieve(self, query: str, top_k: int = 3) -> list[RetrievedChunk]:
-        """Recupera até `top_k` chunks relevantes usando BM25 + ChromaDB (RRF)."""
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 3,
+        *,
+        mode: RetrievalMode = "hybrid_filtered",
+        scope: ScopeFilter = "auto",
+    ) -> list[RetrievedChunk]:
+        """Recupera até `top_k` chunks relevantes conforme `mode` e filtro `scope`.
+
+        Modos suportados:
+        - `vector`: apenas ChromaDB, sem filtro de escopo (baseline).
+        - `vector_filtered`: apenas ChromaDB, com filtro nativo `where={"scope": ...}`.
+        - `bm25_filtered`: apenas BM25Okapi sobre `chunks.jsonl`, com filtro de escopo.
+        - `hybrid_filtered` (padrão): BM25Okapi + ChromaDB com filtro de escopo, fundidos via RRF (k=60).
+        """
         query_tokens = tokenize(query)
         if not query_tokens:
             return []
 
         norm_query = normalize_text(query)
+        use_bm25 = mode in ("bm25_filtered", "hybrid_filtered")
+        use_vector = mode in ("vector", "vector_filtered", "hybrid_filtered")
+        allowed_scopes = None if mode == "vector" else resolve_allowed_scopes(scope, norm_query)
+
         rrf_scores: dict[str, float] = {}
         chunk_by_id: dict[str, dict[str, Any]] = {}
 
-        # 1. Busca lexical BM25 no corpus
-        if self._bm25 is not None and self._corpus_records:
+        # 1. Busca lexical BM25Okapi no corpus JSONL
+        if use_bm25 and self._bm25 is not None and self._corpus_records:
             bm25_scores = self._bm25.get_scores(query_tokens)
             ranked_indices = sorted(
                 range(len(bm25_scores)),
@@ -189,40 +286,51 @@ class HybridRetriever:
                     break
                 rec = self._corpus_records[idx]
                 meta = rec.get("metadata", {})
-                if not _is_annex_allowed(meta.get("section"), norm_query):
+                chunk_scope = infer_chunk_scope(meta)
+                if allowed_scopes is not None and chunk_scope not in allowed_scopes:
                     continue
                 cid = str(rec.get("id", f"bm25-{idx}"))
                 chunk_by_id[cid] = rec
-                rrf_scores[cid] = rrf_scores.get(cid, 0.0) + 1.0 / (60.0 + rank)
+                rrf_scores[cid] = rrf_scores.get(cid, 0.0) + 1.0 / (RRF_K + rank)
                 rank += 1
                 if rank > max(top_k * 4, 15):
                     break
 
-        # 2. Busca vetorial no ChromaDB (quando indexado e com embedder compatível)
-        col = self._get_chroma_collection()
-        if col is not None:
-            emb = self._encode_for_chroma(query)
-            if emb is not None:
-                try:
-                    res = col.query(query_embeddings=emb, n_results=max(top_k * 4, 12))
-                    ids = res.get("ids", [[]])[0]
-                    docs = res.get("documents", [[]])[0]
-                    metas = res.get("metadatas", [[]])[0]
-                    rank = 1
-                    for cid, doc, meta in zip(ids, docs, metas):
-                        if not _is_annex_allowed(meta.get("section"), norm_query):
-                            continue
-                        cid_str = str(cid)
-                        if cid_str not in chunk_by_id:
-                            chunk_by_id[cid_str] = {
-                                "id": cid_str,
-                                "text": doc,
-                                "metadata": meta,
-                            }
-                        rrf_scores[cid_str] = rrf_scores.get(cid_str, 0.0) + 1.0 / (60.0 + rank)
-                        rank += 1
-                except Exception as exc:  # noqa: BLE001 - fallback seguro para BM25
-                    logger.warning("Falha na consulta ao ChromaDB (%s); mantendo BM25.", exc)
+        # 2. Busca vetorial no ChromaDB (com filtro nativo por `scope` quando aplicável)
+        if use_vector:
+            col = self._get_chroma_collection()
+            if col is not None:
+                emb = self._encode_for_chroma(query)
+                if emb is not None:
+                    try:
+                        n_candidates = top_k if mode == "vector" else max(top_k * 4, 12)
+                        query_kwargs: dict[str, Any] = {
+                            "query_embeddings": emb,
+                            "n_results": n_candidates,
+                        }
+                        where_filter = _build_chroma_where(allowed_scopes)
+                        if where_filter is not None:
+                            query_kwargs["where"] = where_filter
+                        res = col.query(**query_kwargs)
+                        ids = res.get("ids", [[]])[0]
+                        docs = res.get("documents", [[]])[0]
+                        metas = res.get("metadatas", [[]])[0]
+                        rank = 1
+                        for cid, doc, meta in zip(ids, docs, metas):
+                            chunk_scope = infer_chunk_scope(meta)
+                            if allowed_scopes is not None and chunk_scope not in allowed_scopes:
+                                continue
+                            cid_str = str(cid)
+                            if cid_str not in chunk_by_id:
+                                chunk_by_id[cid_str] = {
+                                    "id": cid_str,
+                                    "text": doc,
+                                    "metadata": meta,
+                                }
+                            rrf_scores[cid_str] = rrf_scores.get(cid_str, 0.0) + 1.0 / (RRF_K + rank)
+                            rank += 1
+                    except Exception as exc:  # noqa: BLE001 - fallback seguro para BM25 no modo híbrido
+                        logger.warning("Falha na consulta ao ChromaDB (%s).", exc)
 
         if not rrf_scores:
             return []
@@ -243,6 +351,7 @@ class HybridRetriever:
                     page=page,
                     text=str(rec.get("text", "")),
                     score=round(rrf_scores[cid], 6),
+                    scope=infer_chunk_scope(meta),
                 )
             )
         return results

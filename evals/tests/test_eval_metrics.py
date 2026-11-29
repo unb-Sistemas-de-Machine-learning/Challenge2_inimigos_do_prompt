@@ -170,3 +170,85 @@ def test_cli_eval_metrics_rag_ponta_a_ponta_com_hash_e_out(tmp_path):
     dados = json.loads(out_json.read_text(encoding="utf-8"))
     assert dados["rag"]["hit_rate_at_k"] == 1.0
     assert dados["rag"]["fpr_vazamento_secao_proibida_chunks"] == 0.0
+
+
+def test_cli_eval_metrics_comparar_modos_com_hash(tmp_path):
+    pytest.importorskip("chromadb")
+    from knowledge_base.ingest import main as ingest_main
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    (raw / "nr17.txt").write_text(
+        "17.6 Mobiliário dos postos de trabalho\n"
+        "17.6.1 O mobiliário deve permitir ajuste adequado da tela e altura do assento.\n\n"
+        "ANEXO I da NR 17 TRABALHO DOS OPERADORES DE CHECKOUT\n"
+        "4.4 A balança deve estar nivelada com a superfície do checkout.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "sources.yaml").write_text(
+        "fontes:\n"
+        "  - id: nr17\n"
+        "    titulo: NR-17\n"
+        "    source: MTE\n"
+        "    document_type: official\n"
+        "    url_oficial: https://example.org/nr17\n"
+        "    arquivo_local: nr17.txt\n"
+        "    versao: v1\n"
+        "    licenca: publica\n",
+        encoding="utf-8",
+    )
+    idx_dir = tmp_path / "idx"
+    manifest = tmp_path / "manifest.json"
+    chunks_out = tmp_path / "chunks.jsonl"
+    assert ingest_main([
+        "--sources", str(tmp_path / "sources.yaml"),
+        "--raw-dir", str(raw),
+        "--index-dir", str(idx_dir),
+        "--manifest", str(manifest),
+        "--chunks-out", str(chunks_out),
+        "--embedder", "hash",
+        "--max-chars", "110",
+        "--overlap-chars", "0",
+    ]) == 0
+
+    rag_yaml = tmp_path / "rag.yaml"
+    rag_yaml.write_text(
+        "versao: '1'\n"
+        "perguntas:\n"
+        "  - id: g1\n"
+        "    pergunta: ajuste da tela e altura do assento\n"
+        "    document_id_esperado: nr17\n"
+        "    secoes_esperadas:\n"
+        "      - '17.6 Mobiliário dos postos de trabalho'\n"
+        "    secoes_proibidas:\n"
+        "      - 'Anexo I - Trabalho dos Operadores de Checkout'\n"
+        "  - id: a1\n"
+        "    pergunta: balanca nivelada superficie do checkout\n"
+        "    document_id_esperado: nr17\n"
+        "    secoes_esperadas:\n"
+        "      - 'Anexo I - Trabalho dos Operadores de Checkout'\n"
+        "    secoes_proibidas:\n"
+        "      - 'Anexo II - Trabalho em Teleatendimento/Telemarketing'\n",
+        encoding="utf-8",
+    )
+    out_json = tmp_path / "comp.json"
+    assert main([
+        "--parte", "rag",
+        "-k", "2",
+        "--comparar-modos",
+        "--rag-dataset", str(rag_yaml),
+        "--index-dir", str(idx_dir),
+        "--manifest", str(manifest),
+        "--corpus-chunks", str(chunks_out),
+        "--cards-dir", str(DEFAULT_CARDS_DIR),
+        "--out", str(out_json),
+    ]) == 0
+
+    dados = json.loads(out_json.read_text(encoding="utf-8"))
+    comp = dados["rag_comparacao_modos"]
+    assert comp["n_gerais"] == 1
+    assert comp["n_anexos"] == 1
+    assert set(comp["modos"].keys()) == {"vector", "vector_filtered", "bm25_filtered", "hybrid_filtered"}
+    for modo_filtrado in ("vector_filtered", "bm25_filtered", "hybrid_filtered"):
+        assert comp["modos"][modo_filtrado]["gerais"]["fpr_vazamento_secao_proibida_chunks"] == 0.0
+        assert comp["modos"][modo_filtrado]["total"]["hit_rate_at_k"] == 1.0

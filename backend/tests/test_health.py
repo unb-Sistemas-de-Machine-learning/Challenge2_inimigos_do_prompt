@@ -16,4 +16,6 @@ def test_health_check() -> None:
 def test_knowledge_status() -> None:
     response = client.get("/api/v1/knowledge/status")
     assert response.status_code == 200
-    assert response.json()["status"] == "not_indexed"
+    body = response.json()
+    assert body["status"] in {"indexed", "not_indexed"}
+    assert body["retrieval_mode"] in {"hybrid_chroma_bm25", "bm25_corpus", "unavailable"}

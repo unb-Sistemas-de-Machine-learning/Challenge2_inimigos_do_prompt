@@ -797,6 +797,56 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#33-resultados-comparativos-das-4-variantes-k-3-n-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#consolidado-n-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consolidado (n = 14)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subconjunto-geral-escritorio-oms-n-11-scope-general" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subconjunto Geral — Escritório + OMS (n = 11, scope = "general")
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subconjunto-anexos-especificos-nr-17-n-3-scope-checkout-telemarketing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subconjunto Anexos Específicos NR-17 (n = 3, scope = "checkout" / "telemarketing")
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1021,6 +1071,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0003-recuperacao-hibrida-bm25-rrf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR 0003 — Recuperação Híbrida (BM25 + RRF)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1149,6 +1227,56 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#33-resultados-comparativos-das-4-variantes-k-3-n-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#consolidado-n-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consolidado (n = 14)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subconjunto-geral-escritorio-oms-n-11-scope-general" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subconjunto Geral — Escritório + OMS (n = 11, scope = "general")
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subconjunto-anexos-especificos-nr-17-n-3-scope-checkout-telemarketing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subconjunto Anexos Específicos NR-17 (n = 3, scope = "checkout" / "telemarketing")
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1260,6 +1388,117 @@
 <li><strong>por consulta:</strong> <code>consultas com ao menos 1 chunk proibido / consultas com secoes_proibidas</code>.</li>
 <li><strong>Cobertura de cartões:</strong> verifica que todos os códigos em <code>knowledge_base/cards/_tipos_desvio.yaml</code> (incluindo <code>BREAK_NEEDED</code>) mapeiam para cartões existentes em <code>knowledge_base/cards/*.yaml</code>.</li>
 </ul>
+<h3 id="33-resultados-comparativos-das-4-variantes-k-3-n-14">3.3. Resultados comparativos das 4 variantes (<code>k = 3</code>, <code>n = 14</code>)<a class="headerlink" href="#33-resultados-comparativos-das-4-variantes-k-3-n-14" title="Permanent link">&para;</a></h3>
+<p>Medição executada sobre o índice real (<code>backend/data/chroma</code> + <code>knowledge_base/corpus/chunks.jsonl</code>, <code>507</code> chunks, <code>sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2</code>, <code>spec-6.5-v2</code>) via <code>HybridRetriever</code> (<code>BM25Okapi</code> + ChromaDB + RRF <code>k=60</code> fixo da literatura):</p>
+<blockquote>
+<p><strong>Nota metodológica (<code>n = 14</code>):</strong> o conjunto contém 14 perguntas controladas (<strong>11 consultas gerais</strong> de escritório/OMS com <code>scope="general"</code> + <strong>3 consultas específicas</strong> de Anexo I/II com <code>scope="checkout"</code> ou <code>"telemarketing"</code>). Por ser um conjunto pequeno, nenhum hiperparâmetro (<code>k_rrf = 60</code>, pesos ou tokenização) foi ajustado sobre essas perguntas para evitar overfitting; os resultados servem como baseline comparativo de regressão.</p>
+</blockquote>
+<h4 id="consolidado-n-14">Consolidado (<code>n = 14</code>)<a class="headerlink" href="#consolidado-n-14" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Modo</th>
+<th style="text-align: center;">Precision@3</th>
+<th style="text-align: center;">Hit Rate@3</th>
+<th style="text-align: center;">F1@3</th>
+<th style="text-align: center;">MRR@3</th>
+<th style="text-align: center;">Vazamento (chunks)</th>
+<th style="text-align: center;">Vazamento (consultas)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>vector</code> (baseline sem filtro)</td>
+<td style="text-align: center;"><code>0.6429</code></td>
+<td style="text-align: center;"><code>0.9286</code></td>
+<td style="text-align: center;"><code>0.7597</code></td>
+<td style="text-align: center;"><code>0.7857</code></td>
+<td style="text-align: center;"><code>0.3095</code></td>
+<td style="text-align: center;"><code>0.6429</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>vector_filtered</code></td>
+<td style="text-align: center;"><code>0.7857</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.8800</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>bm25_filtered</code></td>
+<td style="text-align: center;"><code>0.8095</code></td>
+<td style="text-align: center;"><code>0.9286</code></td>
+<td style="text-align: center;"><code>0.8650</code></td>
+<td style="text-align: center;"><code>0.8929</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>hybrid_filtered</code> (padrão)</td>
+<td style="text-align: center;"><code>0.8095</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.8947</code></td>
+<td style="text-align: center;"><code>0.9524</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="subconjunto-geral-escritorio-oms-n-11-scope-general">Subconjunto Geral — Escritório + OMS (<code>n = 11</code>, <code>scope = "general"</code>)<a class="headerlink" href="#subconjunto-geral-escritorio-oms-n-11-scope-general" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Modo</th>
+<th style="text-align: center;">Precision@3</th>
+<th style="text-align: center;">Hit Rate@3</th>
+<th style="text-align: center;">F1@3</th>
+<th style="text-align: center;">MRR@3</th>
+<th style="text-align: center;">Vazamento (chunks)</th>
+<th style="text-align: center;">Vazamento (consultas)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>vector</code> (baseline sem filtro)</td>
+<td style="text-align: center;"><code>0.5455</code></td>
+<td style="text-align: center;"><code>0.9091</code></td>
+<td style="text-align: center;"><code>0.6818</code></td>
+<td style="text-align: center;"><code>0.7273</code></td>
+<td style="text-align: center;"><code>0.3939</code></td>
+<td style="text-align: center;"><code>0.8182</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>vector_filtered</code></td>
+<td style="text-align: center;"><code>0.7273</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.8421</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>bm25_filtered</code></td>
+<td style="text-align: center;"><code>0.7576</code></td>
+<td style="text-align: center;"><code>0.9091</code></td>
+<td style="text-align: center;"><code>0.8264</code></td>
+<td style="text-align: center;"><code>0.8636</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>hybrid_filtered</code> (padrão)</td>
+<td style="text-align: center;"><code>0.7576</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.8621</code></td>
+<td style="text-align: center;"><code>0.9394</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="subconjunto-anexos-especificos-nr-17-n-3-scope-checkout-telemarketing">Subconjunto Anexos Específicos NR-17 (<code>n = 3</code>, <code>scope = "checkout"</code> / <code>"telemarketing"</code>)<a class="headerlink" href="#subconjunto-anexos-especificos-nr-17-n-3-scope-checkout-telemarketing" title="Permanent link">&para;</a></h4>
+<p>Todos os 4 modos obtiveram <code>Precision@3 = 1.0000</code>, <code>Hit Rate@3 = 1.0000</code>, <code>F1@3 = 1.0000</code>, <code>MRR@3 = 1.0000</code> e <code>0.0000</code> de vazamento cruzado entre Anexo I e Anexo II.</p>
 <hr />
 <h2 id="4-como-executar">4. Como executar<a class="headerlink" href="#4-como-executar" title="Permanent link">&para;</a></h2>
 <p>A partir da <strong>raiz do repositório</strong>:</p>
@@ -1271,6 +1510,9 @@ uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> <
 
 <span class="c1"># Parte B: recuperação RAG no índice local + cobertura de cartões</span>
 uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>backend<span class="w"> </span>--extra<span class="w"> </span>rag<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evals.eval_metrics<span class="w"> </span>--parte<span class="w"> </span>rag<span class="w"> </span>-k<span class="w"> </span><span class="m">3</span>
+
+<span class="c1"># Parte B: comparação das 4 variantes (vector, vector_filtered, bm25_filtered, hybrid_filtered)</span>
+uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>backend<span class="w"> </span>--extra<span class="w"> </span>rag<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evals.eval_metrics<span class="w"> </span>--parte<span class="w"> </span>rag<span class="w"> </span>-k<span class="w"> </span><span class="m">3</span><span class="w"> </span>--comparar-modos
 
 <span class="c1"># Ambas as frentes (e salvando JSON opcionalmente)</span>
 uv<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>backend<span class="w"> </span>--extra<span class="w"> </span>rag<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>evals.eval_metrics<span class="w"> </span>--parte<span class="w"> </span>tudo<span class="w"> </span>-k<span class="w"> </span><span class="m">3</span>

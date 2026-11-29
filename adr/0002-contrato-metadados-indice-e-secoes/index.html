@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/img/ergo-sem-fundo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -917,10 +917,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v1" class="md-nav__link">
+  <a href="#1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Contrato de metadados no ChromaDB e chunks.jsonl (METADATA_SCHEMA_VERSION = "spec-6.5-v1")
+        1. Contrato de metadados no ChromaDB e chunks.jsonl (METADATA_SCHEMA_VERSION = "spec-6.5-v2")
       
     </span>
   </a>
@@ -943,6 +943,17 @@
     <span class="md-ellipsis">
       
         3. Heurística transparente para section
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-escopo-de-aplicabilidade-scope-adicionado-na-v2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Escopo de aplicabilidade (scope, adicionado na v2)
       
     </span>
   </a>
@@ -1031,10 +1042,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v1" class="md-nav__link">
+  <a href="#1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v2" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Contrato de metadados no ChromaDB e chunks.jsonl (METADATA_SCHEMA_VERSION = "spec-6.5-v1")
+        1. Contrato de metadados no ChromaDB e chunks.jsonl (METADATA_SCHEMA_VERSION = "spec-6.5-v2")
       
     </span>
   </a>
@@ -1057,6 +1068,17 @@
     <span class="md-ellipsis">
       
         3. Heurística transparente para section
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-escopo-de-aplicabilidade-scope-adicionado-na-v2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Escopo de aplicabilidade (scope, adicionado na v2)
       
     </span>
   </a>
@@ -1101,8 +1123,8 @@
 
 <h1 id="adr-0002-contrato-de-metadados-do-indice-vetorial-e-heuristica-de-section">ADR 0002 — Contrato de metadados do índice vetorial e heurística de <code>section</code><a class="headerlink" href="#adr-0002-contrato-de-metadados-do-indice-vetorial-e-heuristica-de-section" title="Permanent link">&para;</a></h1>
 <ul>
-<li><strong>Status:</strong> ACEITA (v1)</li>
-<li><strong>Data:</strong> 2026-11-21</li>
+<li><strong>Status:</strong> ACEITA (v2 — inclui campo <code>scope</code>)</li>
+<li><strong>Data:</strong> 2026-11-21 (revisada em 2026-11-27)</li>
 <li><strong>Responsável:</strong> Engenheiro de Dados</li>
 <li><strong>Relacionada a:</strong> <a href="../0001-embeddings-vector-store-e-chunking/">ADR 0001</a>, <code>SPEC.md</code> §6.5</li>
 </ul>
@@ -1110,11 +1132,11 @@
 <p>Na v0 do pipeline de ingestão, os chunks gravados no ChromaDB usavam metadados em português (<code>fonte_id</code>, <code>titulo</code>, <code>versao</code>, <code>licenca</code>, <code>pagina</code>, <code>chunk</code>). Isso gerava dois problemas:</p>
 <ol>
 <li><strong>Divergência com o <code>SPEC.md</code> §6.5</strong>, que define o contrato de metadados com as chaves <code>document_id</code>, <code>title</code>, <code>source</code>, <code>section</code>, <code>page</code>, <code>url</code> e <code>document_type</code>.</li>
-<li><strong>Contaminação de contexto na NR-17:</strong> sem o campo <code>section</code>, trechos dos <strong>Anexo I</strong> (Trabalho dos Operadores de Checkout) e <strong>Anexo II</strong> (Trabalho em Teleatendimento/Telemarketing) eram recuperados pelo RAG sem indicação de anexo, misturando regras específicas desses regimes com o corpo geral da norma (ex.: consultas sobre altura/regulagem de monitor retornando regras específicas do Anexo II de teleatendimento).</li>
+<li><strong>Contaminação de contexto na NR-17:</strong> sem o campo <code>section</code>, trechos dos <strong>Anexo I</strong> (Trabalho dos Operadores de Checkout) e <strong>Anexo II</strong> (Trabalho em Teleatendimento/Telemarketing) eram recuperados pelo RAG sem indicação de anexo, misturando regras específicas desses regimes com o corpo geral da norma (ex.: consultas sobre altura/regulagem de monitor retornando regras específicas do Anexo II de teleatendimento). Na avaliação quantitativa do baseline vetorial puro (<code>evals/eval_metrics.py --parte rag -k 3</code>), esse vazamento afetou <strong>64,29% das consultas (9/14)</strong> e <strong>30,95% dos chunks (13/42)</strong>.</li>
 </ol>
 <h2 id="decisao">Decisão<a class="headerlink" href="#decisao" title="Permanent link">&para;</a></h2>
-<h3 id="1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v1">1. Contrato de metadados no ChromaDB e <code>chunks.jsonl</code> (<code>METADATA_SCHEMA_VERSION = "spec-6.5-v1"</code>)<a class="headerlink" href="#1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v1" title="Permanent link">&para;</a></h3>
-<p>Cada chunk na coleção <code>ergonomia</code> (<code>backend/data/chroma</code>) e na exportação JSONL para BM25 (<code>knowledge_base/processed/chunks.jsonl</code>) grava os <strong>7 campos obrigatórios do <code>SPEC.md</code> §6.5</strong> mais <strong>3 campos complementares</strong> de rastreabilidade interna:</p>
+<h3 id="1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v2">1. Contrato de metadados no ChromaDB e <code>chunks.jsonl</code> (<code>METADATA_SCHEMA_VERSION = "spec-6.5-v2"</code>)<a class="headerlink" href="#1-contrato-de-metadados-no-chromadb-e-chunksjsonl-metadata_schema_version-spec-65-v2" title="Permanent link">&para;</a></h3>
+<p>Cada chunk na coleção <code>ergonomia</code> (<code>backend/data/chroma</code>) e na exportação JSONL para BM25 (<code>knowledge_base/corpus/chunks.jsonl</code> e <code>knowledge_base/processed/chunks.jsonl</code>) grava os <strong>7 campos obrigatórios do <code>SPEC.md</code> §6.5</strong> mais <strong>4 campos complementares</strong> de rastreabilidade e filtragem:</p>
 <table>
 <thead>
 <tr>
@@ -1143,6 +1165,11 @@
 <td><code>section</code></td>
 <td>Heurística em <code>knowledge_base/ingest.py</code></td>
 <td>Ver seção 3 abaixo (<code>"unspecified"</code> quando não identificável)</td>
+</tr>
+<tr>
+<td><code>scope</code></td>
+<td><code>inferir_escopo(section)</code> em <code>knowledge_base/ingest.py</code></td>
+<td>Escopo de aplicabilidade (<code>"general"</code>, <code>"checkout"</code>, <code>"telemarketing"</code> — ver seção 4)</td>
 </tr>
 <tr>
 <td><code>page</code></td>
@@ -1187,6 +1214,14 @@
 <li><strong>Cabeçalho solto no fim do chunk:</strong> quando um cabeçalho de seção (ou anexo) aparece na última linha não vazia do chunk sem texto de corpo depois dele (caso observado na pág. 1 da NR-17 com <code>17.2</code> e <code>17.3</code>), ele <strong>não</strong> sobrescreve o <code>section</code> do chunk atual — apenas atualiza <code>proxima_secao</code> propagada ao chunk seguinte.</li>
 <li><strong>Fallback explícito:</strong> quando nenhuma seção é reconhecida com segurança (como em páginas de capa/sumário ou documentos sem estrutura numerada de NR, caso da <code>oms2020.pdf</code>), o campo recebe explicitamente <code>"unspecified"</code> — nunca um título inventado.</li>
 </ol>
+<h3 id="4-escopo-de-aplicabilidade-scope-adicionado-na-v2">4. Escopo de aplicabilidade (<code>scope</code>, adicionado na v2)<a class="headerlink" href="#4-escopo-de-aplicabilidade-scope-adicionado-na-v2" title="Permanent link">&para;</a></h3>
+<p>Para permitir filtragem nativa via metadado (<code>where={"scope": "general"}</code> no ChromaDB e filtro direto no BM25) sem depender de string-matching frágil na <code>section</code>, a função pura <code>inferir_escopo(section)</code> classifica cada chunk de forma determinística e case-insensitive (checando <code>Anexo II</code> antes de <code>Anexo I</code> com fronteira de palavra <code>\b</code>):</p>
+<ul>
+<li><code>Anexo I</code> -&gt; <code>"checkout"</code> (Trabalho dos Operadores de Checkout)</li>
+<li><code>Anexo II</code> -&gt; <code>"telemarketing"</code> (Trabalho em Teleatendimento/Telemarketing)</li>
+<li>Demais seções (corpo geral <code>17.1</code>–<code>17.8</code> da NR-17, <code>oms2020</code>, <code>unspecified</code>) -&gt; <code>"general"</code></li>
+</ul>
+<p>Em <code>knowledge_base/query.py</code>, o filtro padrão é <code>--scope general</code> (com suporte explícito a <code>--scope checkout</code>, <code>--scope telemarketing</code> e <code>--scope all</code>). Na reconstrução via <code>reconstruir_de_chunks()</code> (<code>--from-chunks</code> / <code>knowledge_base.bootstrap</code>), o campo <code>scope</code> é preservado ou inferido automaticamente a partir de <code>section</code> caso ausente.</p>
 <h2 id="consequencias-e-limitacoes-conhecidas">Consequências e limitações conhecidas<a class="headerlink" href="#consequencias-e-limitacoes-conhecidas" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Quebra de compatibilidade no índice:</strong> consumidores do ChromaDB e de <code>knowledge_base/processed/chunks.jsonl</code> devem ler <code>document_id</code>, <code>page</code>, <code>section</code>, <code>version</code> etc. A impressão (<code>impressao</code>) em <code>knowledge_base/processed/manifest.json</code> inclui <code>METADATA_SCHEMA_VERSION</code>, forçando reingestão automática quando o contrato mudar.</li>
@@ -1249,10 +1284,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copiado para \u00e1rea de transfer\u00eancia", "clipboard.copy": "Copiar para \u00e1rea de transfer\u00eancia", "search.result.more.one": "mais 1 nesta p\u00e1gina", "search.result.more.other": "# mais nesta p\u00e1gina", "search.result.none": "Nenhum documento encontrado", "search.result.one": "1 documento encontrado", "search.result.other": "# documentos encontrados", "search.result.placeholder": "Digite para iniciar a busca", "search.result.term.missing": "Ausente", "select.version": "Selecione a vers\u00e3o"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.top", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copiado para \u00e1rea de transfer\u00eancia", "clipboard.copy": "Copiar para \u00e1rea de transfer\u00eancia", "search.result.more.one": "mais 1 nesta p\u00e1gina", "search.result.more.other": "# mais nesta p\u00e1gina", "search.result.none": "Nenhum documento encontrado", "search.result.one": "1 documento encontrado", "search.result.other": "# documentos encontrados", "search.result.placeholder": "Digite para iniciar a busca", "search.result.term.missing": "Ausente", "select.version": "Selecione a vers\u00e3o"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/navbar-arrows.js"></script>
       

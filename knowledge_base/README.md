@@ -64,8 +64,11 @@ uv run --project backend --extra rag python -m knowledge_base.query "altura do m
 # Reingestão completa a partir de knowledge_base/raw/*.pdf (valida SHA-256 quando --strict está ativo)
 uv run --project backend --extra rag python -m knowledge_base.ingest --force --strict
 
-# Validação automática dos cartões YAML contra os PDFs oficiais em knowledge_base/raw/
-uv run --project backend python -m knowledge_base.cards
+# Validação automática dos cartões YAML contra o corpus versionado (usado no CI, sem precisar dos PDFs)
+uv run --project backend python -m knowledge_base.cards --source corpus
+
+# Validação local contra os PDFs oficiais em knowledge_base/raw/ (ou --source auto com fallback)
+uv run --project backend python -m knowledge_base.cards --source pdf
 
 # Suíte de testes automatizados (backend + knowledge_base + evals; usa embedder hash)
 uv run --project backend --extra dev pytest backend/tests knowledge_base/tests evals/tests -rs

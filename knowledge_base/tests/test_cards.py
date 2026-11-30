@@ -72,7 +72,57 @@ def test_cli_ponta_a_ponta(tmp_path):
           'trecho: "Reduzir o tempo sedentário é recomendado."\nversao_fonte: "2020"\n'
           'versao_cartao: "1"\nstatus: aprovado\n')
     (cards / "a.yaml").write_text(ok, encoding="utf-8")
-    args = ["--cards-dir", str(cards), "--sources", str(tmp_path / "s.yaml"), "--raw-dir", str(raw)]
+    args = ["--cards-dir", str(cards), "--sources", str(tmp_path / "s.yaml"), "--raw-dir", str(raw), "--source", "pdf"]
     assert main(args) == 0
     (cards / "b.yaml").write_text(ok, encoding="utf-8")  # mesmo id: duplicado
     assert main(args) == 1
+
+
+def test_cartoes_reais_validam_contra_corpus_versionado():
+    # Valida todos os cartões reais do repositório contra knowledge_base/corpus/chunks.jsonl sem PDFs
+    assert main(["--source", "corpus"]) == 0
+
+
+def test_corpus_falha_quando_trecho_inexistente(tmp_path):
+    import json
+
+    cards_dir = tmp_path / "cards"
+    cards_dir.mkdir()
+    (cards_dir / "_tipos_desvio.yaml").write_text("tipos:\n  - FORWARD_HEAD\n", encoding="utf-8")
+    (tmp_path / "sources.yaml").write_text(
+        'fontes:\n  - id: nr17\n    arquivo_local: nr17.pdf\n    versao: "Portaria MTP nº 4.219/2022"\n',
+        encoding="utf-8",
+    )
+    corpus = tmp_path / "chunks.jsonl"
+    corpus.write_text(
+        json.dumps({
+            "id": "nr17-p7-c0-abc",
+            "text": "17.7.3.1 Os equipamentos devem ter condições de mobilidade suficiente.",
+            "metadata": {"document_id": "nr17", "page": 7, "chunk": 0, "section": "17.7"},
+        }, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    # Cartão válido (mesmo em rascunho) passa no modo --source corpus
+    card_path = cards_dir / "forward-head.yaml"
+    card_path.write_text(
+        'id: card-fh\ntipo_desvio: FORWARD_HEAD\ntexto_curto: Ajuste a tela.\nfonte_id: nr17\n'
+        'pagina: 7\ntrecho: "17.7.3.1 Os equipamentos devem ter condições de mobilidade suficiente."\n'
+        'versao_fonte: "Portaria MTP nº 4.219/2022"\nversao_cartao: "1"\nstatus: rascunho\n',
+        encoding="utf-8",
+    )
+    base_args = [
+        "--cards-dir", str(cards_dir),
+        "--sources", str(tmp_path / "sources.yaml"),
+        "--corpus", str(corpus),
+        "--source", "corpus",
+    ]
+    assert main(base_args) == 0
+
+    # Alterar o trecho para texto inexistente no corpus deve falhar com exit code != 0
+    card_path.write_text(
+        'id: card-fh\ntipo_desvio: FORWARD_HEAD\ntexto_curto: Ajuste a tela.\nfonte_id: nr17\n'
+        'pagina: 7\ntrecho: "Trecho inventado que nao existe no corpus oficial."\n'
+        'versao_fonte: "Portaria MTP nº 4.219/2022"\nversao_cartao: "1"\nstatus: rascunho\n',
+        encoding="utf-8",
+    )
+    assert main(base_args) != 0

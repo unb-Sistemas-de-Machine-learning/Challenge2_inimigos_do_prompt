@@ -1,14 +1,20 @@
 """Validação dos cartões de conhecimento contra o texto das fontes oficiais.
 
 Um cartão liga um tipo de desvio postural a uma recomendação curta, com fonte e trecho literal.
-A validação confere que o trecho citado existe no documento (na versão registrada em sources.yaml).
+A validação confere que o trecho citado existe no documento (na versão registrada em sources.yaml),
+podendo validar contra os PDFs brutos em `knowledge_base/raw/` ou contra o corpus versionado em
+`knowledge_base/corpus/chunks.jsonl` (ideal para CI sem PDFs).
 
 Uso (a partir da raiz do repositório):
   uv run --project backend python -m knowledge_base.cards
+  uv run --project backend python -m knowledge_base.cards --source corpus
+  uv run --project backend python -m knowledge_base.cards --source pdf
 
 Regras:
-- Cartão "aprovado": qualquer problema de conteúdo (trecho ausente, versão diferente, arquivo ausente) é ERRO.
-- Cartão "rascunho": os mesmos problemas viram AVISO. Problemas estruturais (campos faltando) são sempre ERRO.
+- Com `--source corpus` (ou `--strict`): qualquer divergência de conteúdo (trecho ausente, versão
+  diferente, fonte ausente) é ERRO e retorna exit code 1, inclusive para cartões em `rascunho`.
+- Com `--source pdf` / `--source auto` sem `--strict`: erro para cartão `aprovado`, aviso para `rascunho`.
+  Problemas estruturais (campos obrigatórios faltando, id duplicado) são sempre ERRO.
 """
 import argparse
 import re
@@ -19,7 +25,14 @@ from pathlib import Path
 import yaml
 
 from .clean import clean_text, remove_repeated_lines
-from .ingest import DEFAULT_RAW_DIR, DEFAULT_SOURCES, KB_DIR, extrair_paginas
+from .ingest import (
+    DEFAULT_CORPUS_CHUNKS,
+    DEFAULT_RAW_DIR,
+    DEFAULT_SOURCES,
+    KB_DIR,
+    carregar_chunks_jsonl,
+    extrair_paginas,
+)
 
 DEFAULT_CARDS_DIR = KB_DIR / "cards"
 
@@ -48,7 +61,75 @@ def carregar_paginas_normalizadas(fonte, raw_dir):
     return [normalizar(clean_text(p)) for p in paginas]
 
 
-def validar_cartao(card, fontes_por_id, paginas_por_fonte, tipos_validos):
+def _reconstruir_pagina_de_chunks(textos_ordenados):
+    """Junta chunks da mesma página removendo sobreposição de linhas entre chunks consecutivos."""
+    linhas_acum = []
+    for texto in textos_ordenados:
+        linhas = [l for l in str(texto).splitlines() if l.strip()]
+        sobreposicao = 0
+        max_ov = min(len(linhas_acum), len(linhas))
+        for k in range(max_ov, 0, -1):
+            if linhas_acum[-k:] == linhas[:k]:
+                sobreposicao = k
+                break
+        linhas_acum.extend(linhas[sobreposicao:])
+    return "\n".join(linhas_acum)
+
+
+def carregar_paginas_do_corpus(corpus_path):
+    """Carrega páginas normalizadas por `document_id` a partir de `chunks.jsonl`.
+
+    Retorna `{document_id: [texto_normalizado_pag_1, texto_normalizado_pag_2, ...]}`.
+    """
+    registros = carregar_chunks_jsonl(corpus_path)
+    agrupado = {}
+    for reg in registros:
+        meta = reg.get("metadata", {})
+        doc_id = meta.get("document_id")
+        pagina = meta.get("page")
+        if not doc_id or not isinstance(pagina, int) or pagina < 1:
+            continue
+        chunk_idx = int(meta.get("chunk", 0))
+        agrupado.setdefault(doc_id, {}).setdefault(pagina, []).append((chunk_idx, reg.get("text", "")))
+
+    paginas_por_fonte = {}
+    for doc_id, por_pagina in agrupado.items():
+        max_pag = max(por_pagina.keys())
+        paginas = [""] * max_pag
+        for num_pag, itens in por_pagina.items():
+            ordenados = [txt for _, txt in sorted(itens, key=lambda x: x[0])]
+            paginas[num_pag - 1] = normalizar(_reconstruir_pagina_de_chunks(ordenados))
+        paginas_por_fonte[doc_id] = paginas
+    return paginas_por_fonte
+
+
+def carregar_fontes_texto(fontes_por_id, raw_dir, corpus_path, source_mode="auto"):
+    """Carrega `{fonte_id: [paginas_normalizadas] | None}` conforme o modo (`pdf`, `corpus` ou `auto`)."""
+    if source_mode == "pdf":
+        return {fid: carregar_paginas_normalizadas(f, raw_dir) for fid, f in fontes_por_id.items()}
+
+    corpus_paginas = None
+    cpath = Path(corpus_path)
+    if source_mode == "corpus":
+        if cpath.exists():
+            corpus_paginas = carregar_paginas_do_corpus(cpath)
+        else:
+            corpus_paginas = {}
+        return {fid: corpus_paginas.get(fid) for fid in fontes_por_id}
+
+    # Modo "auto": prefere PDF local em raw/ e faz fallback para chunks.jsonl se o PDF não existir.
+    resultado = {}
+    for fid, f in fontes_por_id.items():
+        pags = carregar_paginas_normalizadas(f, raw_dir)
+        if pags is None and cpath.exists():
+            if corpus_paginas is None:
+                corpus_paginas = carregar_paginas_do_corpus(cpath)
+            pags = corpus_paginas.get(fid)
+        resultado[fid] = pags
+    return resultado
+
+
+def validar_cartao(card, fontes_por_id, paginas_por_fonte, tipos_validos, *, estrito=False):
     """Retorna (erros, avisos) de um cartão. paginas_por_fonte: {fonte_id: [texto_normalizado_por_pagina] | None}."""
     erros, avisos = [], []
 
@@ -64,8 +145,8 @@ def validar_cartao(card, fontes_por_id, paginas_por_fonte, tipos_validos):
     if len(str(card["trecho"])) > MAX_TRECHO:
         erros.append(f"trecho com mais de {MAX_TRECHO} caracteres (use uma citação curta)")
 
-    # Problemas de conteúdo: erro se aprovado, aviso se rascunho.
-    destino = erros if card["status"] == "aprovado" else avisos
+    # Problemas de conteúdo: sempre erro se estrito=True ou status=="aprovado"; aviso caso contrário.
+    destino = erros if (estrito or card["status"] == "aprovado") else avisos
     fonte = fontes_por_id.get(card["fonte_id"])
     if fonte is None:
         erros.append(f"fonte_id '{card['fonte_id']}' não existe em sources.yaml")
@@ -74,7 +155,7 @@ def validar_cartao(card, fontes_por_id, paginas_por_fonte, tipos_validos):
         destino.append("versao_fonte difere do campo 'versao' em sources.yaml")
     paginas = paginas_por_fonte.get(card["fonte_id"])
     if paginas is None:
-        destino.append(f"arquivo da fonte '{card['fonte_id']}' ausente em raw (não foi possível conferir o trecho)")
+        destino.append(f"fonte '{card['fonte_id']}' ausente em raw/corpus (não foi possível conferir o trecho)")
         return erros, avisos
 
     alvo = normalizar(card["trecho"])
@@ -104,18 +185,31 @@ def main(argv=None):
     ap.add_argument("--cards-dir", default=str(DEFAULT_CARDS_DIR))
     ap.add_argument("--sources", default=str(DEFAULT_SOURCES))
     ap.add_argument("--raw-dir", default=str(DEFAULT_RAW_DIR))
+    ap.add_argument("--corpus", default=str(DEFAULT_CORPUS_CHUNKS), help="caminho do chunks.jsonl versionado")
+    ap.add_argument(
+        "--source",
+        choices=("auto", "pdf", "corpus"),
+        default="auto",
+        help="origem do texto de referência: auto (PDF com fallback para corpus), pdf ou corpus",
+    )
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="trata problemas de conteúdo como ERRO mesmo em cartões 'rascunho' (ativo por padrão em --source corpus)",
+    )
     a = ap.parse_args(argv)
 
     fontes = yaml.safe_load(Path(a.sources).read_text(encoding="utf-8"))["fontes"]
     fontes_por_id = {f["id"]: f for f in fontes}
     tipos_arq = Path(a.cards_dir) / "_tipos_desvio.yaml"
     tipos = set(yaml.safe_load(tipos_arq.read_text(encoding="utf-8")).get("tipos", [])) if tipos_arq.exists() else set()
-    paginas = {fid: carregar_paginas_normalizadas(f, a.raw_dir) for fid, f in fontes_por_id.items()}
+    paginas = carregar_fontes_texto(fontes_por_id, a.raw_dir, a.corpus, source_mode=a.source)
+    estrito = a.strict or (a.source == "corpus")
 
     total_erros, ids_vistos = 0, {}
     cartoes = carregar_cartoes(a.cards_dir)
     for nome, card in cartoes:
-        erros, avisos = validar_cartao(card, fontes_por_id, paginas, tipos)
+        erros, avisos = validar_cartao(card, fontes_por_id, paginas, tipos, estrito=estrito)
         cid = card.get("id")
         if cid:
             if cid in ids_vistos:
@@ -128,7 +222,7 @@ def main(argv=None):
         for m in avisos:
             print(f"    aviso: {m}")
         total_erros += len(erros)
-    print(f"{len(cartoes)} cartão(ões) verificado(s), {total_erros} erro(s).")
+    print(f"{len(cartoes)} cartão(ões) verificado(s) via {a.source}, {total_erros} erro(s).")
     return 1 if total_erros else 0
 
 

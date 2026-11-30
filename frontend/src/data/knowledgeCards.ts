@@ -1,141 +1,159 @@
-export type DeviationType =
-  | 'FORWARD_HEAD'
-  | 'TOO_CLOSE'
-  | 'SHOULDER_TILT'
-  | 'HEAD_TILT'
-  | 'ELEVATED_SHOULDERS'
-  | 'TRUNK_ROTATION';
+/* eslint-disable */
+/**
+ * ARQUIVO GERADO AUTOMATICAMENTE — NÃO EDITE MANUALMENTE.
+ * Fonte da verdade: knowledge_base/cards/*.yaml + knowledge_base/sources.yaml
+ * Para regerar: uv run --project backend python -m knowledge_base.cards --source corpus --export-frontend
+ */
 
-export type KnowledgeCardType =
-  | DeviationType
-  | 'PROLONGED_ABSENCE'
-  | 'BREAK_NEEDED';
+import type { DeviationType, KnowledgeCard, KnowledgeCardType } from '../types/contracts';
 
-export interface KnowledgeCard {
-  id: string;
-  tipo: KnowledgeCardType;
-  titulo: string;
-  severidadeLabel: string;
-  orientacaoCurta: string;
-  acaoRecomendada: string;
-  fonte: string;
-  trechoEvidencia: string;
-}
+export type { DeviationType, KnowledgeCard, KnowledgeCardType };
 
 export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
   FORWARD_HEAD: {
-    id: 'CARD_FORWARD_HEAD',
-    tipo: 'FORWARD_HEAD',
-    titulo: 'Anteriorização da Cabeça ("Postura Camarão")',
-    severidadeLabel: 'Desvio Cervical / Tronco',
-    orientacaoCurta:
-      'Sua cabeça projetou-se para a frente ou baixou em relação à linha calibrada dos ombros.',
-    acaoRecomendada:
-      'Recue o queixo suavemente ("queixo para trás"), apoie as costas no encosto da cadeira e eleve a tela se estiver olhando para baixo.',
-    fonte:
-      'NR-17 — Ergonomia (Portaria MTP nº 4.219/2022) — Item 17.7.3.1 (Equipamentos com Terminais de Vídeo)',
-    trechoEvidencia:
-      'Os equipamentos devem ter condições de mobilidade suficiente para permitir o ajuste da tela do equipamento à iluminação do ambiente, protegendo-a contra reflexos, e proporcionar corretos ângulos de visibilidade ao trabalhador.',
+    id: "card-forward-head-v1",
+    tipo: "FORWARD_HEAD",
+    titulo: "Anteriorização da Cabeça",
+    severidadeLabel: "Desvio Cervical / Tronco",
+    orientacaoCurta: "A cabeça projetou-se para a frente ou baixou em relação à postura calibrada. Ajuste a posição da tela e o apoio das costas para manter um ângulo de visão mais confortável.",
+    acaoRecomendada: "Recue o queixo suavemente, apoie as costas no encosto da cadeira e ajuste a altura ou inclinação da tela (usando suporte ou teclado externo em notebooks) para evitar olhar para baixo.",
+    tipoFonte: "oficial",
+    fonte: "NR-17 - Ergonomia — Ministério do Trabalho e Emprego — Portaria MTP nº 4.219/2022 (20/12/2022) (Item 17.7.3.1, p. 7)",
+    fonteId: "nr17",
+    versaoFonte: "Portaria MTP nº 4.219/2022 (20/12/2022)",
+    secao: "Item 17.7.3.1",
+    pagina: 7,
+    trechoEvidencia: "17.7.3.1 Os equipamentos devem ter condições de mobilidade suficiente para permitir o ajuste da tela do equipamento à iluminação do ambiente, protegendo-a contra reflexos, e proporcionar corretos ângulos de visibilidade ao trabalhador.",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
   TOO_CLOSE: {
-    id: 'CARD_TOO_CLOSE',
-    tipo: 'TOO_CLOSE',
-    titulo: 'Aproximação Excessiva da Tela',
-    severidadeLabel: 'Distância Visual',
-    orientacaoCurta:
-      'Você está significativamente mais próximo da webcam/tela do que na sua postura ideal calibrada.',
-    acaoRecomendada:
-      'Afaste o tronco para manter cerca de um braço de distância da tela e, se necessário, aumente o zoom do sistema em vez de inclinar o corpo para a frente.',
-    fonte:
-      'NR-17 — Ergonomia (Portaria MTP nº 4.219/2022) — Item 17.6.3 (b) (Mobiliário dos Postos de Trabalho)',
-    trechoEvidencia:
-      'Altura e características da superfície de trabalho compatíveis com o tipo de atividade, com a distância requerida dos olhos ao campo de trabalho e com a altura do assento.',
+    id: "card-too-close-v1",
+    tipo: "TOO_CLOSE",
+    titulo: "Aproximação Excessiva da Tela",
+    severidadeLabel: "Distância Visual",
+    orientacaoCurta: "Você está mais próximo da tela do que na postura calibrada. Afaste o tronco e, se necessário, aumente o zoom do sistema em vez de inclinar o corpo para a frente.",
+    acaoRecomendada: "Afaste o tronco para uma distância confortável de leitura, confira se há reflexos na tela e aumente o tamanho da fonte ou do zoom se precisar aproximar para enxergar.",
+    tipoFonte: "oficial",
+    fonte: "NR-17 - Ergonomia — Ministério do Trabalho e Emprego — Portaria MTP nº 4.219/2022 (20/12/2022) (Item 17.6.3, alínea b, p. 6)",
+    fonteId: "nr17",
+    versaoFonte: "Portaria MTP nº 4.219/2022 (20/12/2022)",
+    secao: "Item 17.6.3, alínea b",
+    pagina: 6,
+    trechoEvidencia: "b) altura e características da superfície de trabalho compatíveis com o tipo de atividade, com a distância requerida dos olhos ao campo de trabalho e com a altura do assento;",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
   SHOULDER_TILT: {
-    id: 'CARD_SHOULDER_TILT',
-    tipo: 'SHOULDER_TILT',
-    titulo: 'Desalinhamento Lateral dos Ombros',
-    severidadeLabel: 'Simetria de Tronco',
-    orientacaoCurta:
-      'Um dos ombros está mais elevado ou caído do que na sua postura de referência.',
-    acaoRecomendada:
-      'Relaxe ambos os ombros, verifique se os antebraços estão apoiados de forma simétrica na mesa/apoios e evite apoiar o peso em apenas um lado.',
-    fonte:
-      'NR-17 — Ergonomia (Portaria MTP nº 4.219/2022) — Item 17.6.3 (a) (Posicionamento dos Segmentos Corporais)',
-    trechoEvidencia:
-      'Características dimensionais que possibilitem posicionamento e movimentação dos segmentos corporais de forma a não comprometer a saúde e não ocasionar amplitudes articulares excessivas ou posturas nocivas de trabalho.',
+    id: "card-shoulder-tilt-v1",
+    tipo: "SHOULDER_TILT",
+    titulo: "Desalinhamento Lateral dos Ombros",
+    severidadeLabel: "Simetria de Tronco",
+    orientacaoCurta: "Um dos ombros ficou mais alto ou baixo do que na postura calibrada. Relaxe os ombros e confira se a altura da cadeira e da mesa permite apoio simétrico dos antebraços.",
+    acaoRecomendada: "Relaxe ambos os ombros, evite apoiar o peso do tronco em apenas um lado e ajuste a altura da cadeira ou dos apoios para manter os braços equilibrados.",
+    tipoFonte: "oficial",
+    fonte: "NR-17 - Ergonomia — Ministério do Trabalho e Emprego — Portaria MTP nº 4.219/2022 (20/12/2022) (Item 17.4.2, p. 3)",
+    fonteId: "nr17",
+    versaoFonte: "Portaria MTP nº 4.219/2022 (20/12/2022)",
+    secao: "Item 17.4.2",
+    pagina: 3,
+    trechoEvidencia: "17.4.2 Nas atividades que exijam sobrecarga muscular estática ou dinâmica do tronco, do pescoço, da cabeça, dos membros superiores e dos membros inferiores, devem ser adotadas medidas técnicas de engenharia, organizacionais e/ou administrativas, com o objetivo de eliminar ou reduzir essas sobrecargas, a partir da avaliação ergonômica preliminar ou da AET.",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
   HEAD_TILT: {
-    id: 'CARD_HEAD_TILT',
-    tipo: 'HEAD_TILT',
-    titulo: 'Inclinação Lateral da Cabeça',
-    severidadeLabel: 'Alinhamento Cervical',
-    orientacaoCurta:
-      'A linha dos olhos está inclinada lateralmente em relação ao eixo calibrado.',
-    acaoRecomendada:
-      'Centralize o olhar no monitor principal e alinhe as orelhas horizontalmente para evitar sobrecarga unilateral na cervical.',
-    fonte:
-      'NR-17 — Ergonomia (Portaria MTP nº 4.219/2022) — Item 17.4.3 (a) (Prevenção de Posturas Nocivas)',
-    trechoEvidencia:
-      'Devem ser implementadas medidas de prevenção que evitem que os trabalhadores, ao realizar suas atividades, sejam obrigados a efetuar de forma contínua e repetitiva posturas extremas ou nocivas do tronco, do pescoço e da cabeça.',
+    id: "card-head-tilt-v1",
+    tipo: "HEAD_TILT",
+    titulo: "Inclinação Lateral da Cabeça",
+    severidadeLabel: "Alinhamento Cervical",
+    orientacaoCurta: "A linha dos olhos inclinou-se lateralmente em relação à postura calibrada. Centralize o olhar na tela principal e evite manter o pescoço inclinado por longos períodos.",
+    acaoRecomendada: "Centralize o monitor à sua frente, alinhe a cabeça de forma confortável e verifique se algum objeto ou segunda tela está forçando o pescoço a ficar inclinado para um lado.",
+    tipoFonte: "oficial",
+    fonte: "NR-17 - Ergonomia — Ministério do Trabalho e Emprego — Portaria MTP nº 4.219/2022 (20/12/2022) (Item 17.4.3, alínea a, p. 3)",
+    fonteId: "nr17",
+    versaoFonte: "Portaria MTP nº 4.219/2022 (20/12/2022)",
+    secao: "Item 17.4.3, alínea a",
+    pagina: 3,
+    trechoEvidencia: "17.4.3 Devem ser implementadas medidas de prevenção, a partir da avaliação ergonômica preliminar ou da AET, que evitem que os trabalhadores, ao realizar suas atividades, sejam obrigados a efetuar de forma contínua e repetitiva: a) posturas extremas ou nocivas do tronco, do pescoço, da cabeça, dos membros superiores e/ou dos membros inferiores;",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
   ELEVATED_SHOULDERS: {
-    id: 'CARD_ELEVATED_SHOULDERS',
-    tipo: 'ELEVATED_SHOULDERS',
-    titulo: 'Ombros Elevados (Tensão de Trapézio)',
-    severidadeLabel: 'Sobrecarga Muscular Estática',
-    orientacaoCurta:
-      'Seus ombros estão contraídos e elevados em direção às orelhas sem projeção anterior da cabeça.',
-    acaoRecomendada:
-      'Solte o ar, deixe os ombros descerem suavemente e ajuste a altura dos apoios de braço ou da mesa para não digitar com os ombros suspensos.',
-    fonte:
-      'NR-17 — Ergonomia (Portaria MTP nº 4.219/2022) — Item 17.4.2 (Sobrecarga Muscular Estática)',
-    trechoEvidencia:
-      'Nas atividades que exijam sobrecarga muscular estática ou dinâmica do tronco, do pescoço, da cabeça, dos membros superiores e dos membros inferiores, devem ser adotadas medidas técnicas, organizacionais e/ou administrativas para eliminar ou reduzir essas sobrecargas.',
+    id: "card-elevated-shoulders-v1",
+    tipo: "ELEVATED_SHOULDERS",
+    titulo: "Ombros Elevados (Tensão de Trapézio)",
+    severidadeLabel: "Sobrecarga Muscular Estática",
+    orientacaoCurta: "Seus ombros estão elevados em relação à postura calibrada, o que pode indicar tensão contínua na região cervical e nos ombros.",
+    acaoRecomendada: "Solte o ar, relaxe os ombros para baixo e ajuste a altura dos apoios de braço ou da mesa para digitar sem manter os ombros suspensos.",
+    tipoFonte: "oficial",
+    fonte: "NR-17 - Ergonomia — Ministério do Trabalho e Emprego — Portaria MTP nº 4.219/2022 (20/12/2022) (Item 17.4.2, p. 3)",
+    fonteId: "nr17",
+    versaoFonte: "Portaria MTP nº 4.219/2022 (20/12/2022)",
+    secao: "Item 17.4.2",
+    pagina: 3,
+    trechoEvidencia: "17.4.2 Nas atividades que exijam sobrecarga muscular estática ou dinâmica do tronco, do pescoço, da cabeça, dos membros superiores e dos membros inferiores, devem ser adotadas medidas técnicas de engenharia, organizacionais e/ou administrativas, com o objetivo de eliminar ou reduzir essas sobrecargas, a partir da avaliação ergonômica preliminar ou da AET.",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
   TRUNK_ROTATION: {
-    id: 'CARD_TRUNK_ROTATION',
-    tipo: 'TRUNK_ROTATION',
-    titulo: 'Rotação Axial de Tronco / Ombros',
-    severidadeLabel: 'Torção Postural',
-    orientacaoCurta:
-      'Seu tronco ou linha dos ombros está rotacionado em relação ao plano frontal da estação de trabalho.',
-    acaoRecomendada:
-      'Alinhe a cadeira e o teclado diretamente em frente ao monitor principal para evitar trabalhar com o tronco torcido por períodos prolongados.',
-    fonte:
-      'NR-17 — Ergonomia (Portaria MTP nº 4.219/2022) — Item 17.4.3 (a) e Item 17.6.3 (c)',
-    trechoEvidencia:
-      'As bancadas e mesas devem proporcionar área de trabalho de fácil alcance e visualização pelo trabalhador, evitando posturas extremas ou torções contínuas do tronco e do pescoço.',
+    id: "card-trunk-rotation-v1",
+    tipo: "TRUNK_ROTATION",
+    titulo: "Rotação Axial de Tronco / Ombros",
+    severidadeLabel: "Torção Postural",
+    orientacaoCurta: "Seu tronco ou linha dos ombros permaneceu rotacionado em relação ao plano frontal da postura calibrada.",
+    acaoRecomendada: "Alinhe a cadeira, o teclado e o monitor principal à sua frente para evitar manter o tronco ou o pescoço girados por períodos prolongados.",
+    tipoFonte: "oficial",
+    fonte: "NR-17 - Ergonomia — Ministério do Trabalho e Emprego — Portaria MTP nº 4.219/2022 (20/12/2022) (Item 17.6.3, alínea a, p. 6)",
+    fonteId: "nr17",
+    versaoFonte: "Portaria MTP nº 4.219/2022 (20/12/2022)",
+    secao: "Item 17.6.3, alínea a",
+    pagina: 6,
+    trechoEvidencia: "a) características dimensionais que possibilitem posicionamento e movimentação dos segmentos corporais de forma a não comprometer a saúde e não ocasionar amplitudes articulares excessivas ou posturas nocivas de trabalho;",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
   PROLONGED_ABSENCE: {
-    id: 'CARD_PROLONGED_ABSENCE',
-    tipo: 'PROLONGED_ABSENCE',
-    titulo: 'Ausência Prolongada Detectada (Pausa de Recuperação)',
-    severidadeLabel: 'Recuperação / Ausência do Posto',
-    orientacaoCurta:
-      'Você permaneceu fora do enquadramento da estação pelo tempo mínimo de pausa de recuperação.',
-    acaoRecomendada:
-      'Excelente! O afastamento físico do posto interrompe o comportamento sedentário contínuo e limpa os alertas posturais acumulados.',
-    fonte:
-      'OMS (2020) — Diretrizes sobre Comportamento Sedentário & NR-17 Item 17.4.3.1',
-    trechoEvidencia:
-      'Adultos devem interromper períodos prolongados na posição sentada com pausas ativas. As pausas para recuperação psicofisiológica propiciam a variação de postura e redução da fadiga.',
+    id: "card-prolonged-absence-v1",
+    tipo: "PROLONGED_ABSENCE",
+    titulo: "Ausência Prolongada Detectada (Pausa de Recuperação)",
+    severidadeLabel: "Recuperação / Ausência do Posto",
+    orientacaoCurta: "Você permaneceu fora do enquadramento da câmera pelo intervalo configurado como pausa de recuperação.",
+    acaoRecomendada: "Os alertas posturais acumulados foram reiniciados automaticamente pelo sistema. Ao retornar ao posto, confirme se sua postura e distância da tela estão confortáveis.",
+    tipoFonte: "heuristica",
+    fonte: null,
+    fonteId: null,
+    versaoFonte: null,
+    secao: null,
+    pagina: null,
+    trechoEvidencia: null,
+    avisoHeuristica: "Heurística operacional do ErgoAI: a detecção de ausência prolongada pela webcam e o reinício dos alertas são regras do sistema, sem citação normativa direta na NR-17 ou na OMS 2020.",
+    versaoCartao: "1",
+    status: "rascunho",
   },
   BREAK_NEEDED: {
-    id: 'CARD_BREAK_NEEDED',
-    tipo: 'BREAK_NEEDED',
-    titulo: 'Pausa Ativa Recomendada',
-    severidadeLabel: 'Tempo Prolongado Sentado',
-    orientacaoCurta:
-      'Você atingiu o intervalo configurado de trabalho contínuo sentado sem pausa ativa.',
-    acaoRecomendada:
-      'Levante-se por 2 a 5 minutos, olhe para um ponto distante para descansar a visão e faça uma caminhada leve ou alongamento suave.',
-    fonte:
-      'OMS — Diretrizes para Atividade Física e Comportamento Sedentário (2020) & NR-17 Cap. 17.4',
-    trechoEvidencia:
-      'Adultos devem limitar o tempo em comportamento sedentário e interromper períodos prolongados sentados com atividade física de qualquer intensidade ("todo movimento conta"). A NR-17 prevê pausas para recuperação psicofisiológica em atividades contínuas.',
+    id: "card-break-needed-v1",
+    tipo: "BREAK_NEEDED",
+    titulo: "Pausa Ativa Recomendada",
+    severidadeLabel: "Tempo Prolongado Sentado",
+    orientacaoCurta: "Você atingiu o intervalo configurado de tempo contínuo sentado. Interrompa o período sentado com uma pausa leve fora do posto de trabalho.",
+    acaoRecomendada: "Levante-se por alguns instantes, descanse o foco visual olhando para longe e faça uma caminhada leve ou movimentação confortável. O intervalo de alerta é configurável nas preferências.",
+    tipoFonte: "oficial",
+    fonte: "WHO guidelines on physical activity and sedentary behaviour — World Health Organization — 2020 (Adults (aged 18-64 years) - Sedentary behaviour, p. 12)",
+    fonteId: "oms2020",
+    versaoFonte: "2020",
+    secao: "Adults (aged 18-64 years) - Sedentary behaviour",
+    pagina: 12,
+    trechoEvidencia: "Adults should limit the amount of time spent being sedentary. Replacing sedentary time with physical activity of any intensity (including light intensity) provides health benefits.",
+    avisoHeuristica: null,
+    versaoCartao: "1",
+    status: "rascunho",
   },
 };
 
-export const CLINICAL_DISCLAIMER =
-  'Aviso de Escopo (RF20 / RN07): O ErgoAI realiza estimativas geométricas educativas por câmera frontal e não realiza diagnósticos médicos ou fisioterapêuticos. Em caso de dor persistente, procure um profissional de saúde.';
+export const CLINICAL_DISCLAIMER = "Aviso de Escopo (RF20 / RN07): O ErgoAI realiza estimativas geométricas educativas por câmera frontal e não realiza diagnósticos médicos ou fisioterapêuticos. Em caso de dor persistente, procure um profissional de saúde.";

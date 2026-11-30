@@ -15,7 +15,7 @@
  * - Múltiplos perfis de calibração independentes: 'notebook' vs. 'external_monitor'
  */
 
-import type { DeviationType } from '../data/knowledgeCards';
+import type { DeviationType } from '../types/contracts';
 
 export const PARAMETERS_VERSION = '1.1.0-post-mvp';
 

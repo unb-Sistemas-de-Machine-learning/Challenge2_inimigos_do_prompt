@@ -67,6 +67,9 @@ uv run --project backend --extra rag python -m knowledge_base.ingest --force --s
 # Validação automática dos cartões YAML contra o corpus versionado (usado no CI, sem precisar dos PDFs)
 uv run --project backend python -m knowledge_base.cards --source corpus
 
+# Regerar frontend/src/data/knowledgeCards.ts a partir dos cartões YAML validados
+uv run --project backend python -m knowledge_base.cards --source corpus --export-frontend
+
 # Validação local contra os PDFs oficiais em knowledge_base/raw/ (ou --source auto com fallback)
 uv run --project backend python -m knowledge_base.cards --source pdf
 

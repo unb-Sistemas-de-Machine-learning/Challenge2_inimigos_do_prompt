@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from app.llm.client import GeminiClient
 from app.rag.retriever import HybridRetriever, RetrievedChunk, tokenize
+from app.safety.guardrail import REFUSAL_MESSAGE, check_scope
 from app.schemas.contracts import (
     ChatResponse,
     EvidenceItem,
@@ -102,6 +103,17 @@ class RagPipeline:
 
     def answer_question(self, question: str, top_k: int = 3) -> ChatResponse:
         """Responde perguntas livres de ergonomia e pausas com citação literal obrigatória."""
+        safety = check_scope(question)
+        if not safety.approved:
+            return ChatResponse(
+                answer=REFUSAL_MESSAGE,
+                grounded=False,
+                confidence=1.0,
+                mode="refused_out_of_scope",
+                evidence=[],
+                safety=safety,
+            )
+
         chunks = self.retriever.retrieve(question, top_k=top_k)
         evidence = _build_evidence(chunks, question)
         if not evidence:

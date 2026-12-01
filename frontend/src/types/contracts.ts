@@ -116,6 +116,22 @@ export interface SetupAnalysis {
 
 export interface ChatRequest {
   question: string;
+  top_k?: number;
+}
+
+export type ChatMode =
+  | 'rag_llm'
+  | 'rag_extractive'
+  | 'insufficient_evidence'
+  | 'refused_out_of_scope';
+
+export interface ChatResponse {
+  answer: string;
+  grounded: boolean;
+  confidence: number;
+  mode: ChatMode;
+  evidence: EvidenceItem[];
+  safety?: SafetyDecision | null;
 }
 
 export type RecommendationMode = 'rag_llm' | 'rag_extractive' | 'insufficient_evidence';

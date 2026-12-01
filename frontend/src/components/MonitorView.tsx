@@ -15,6 +15,7 @@ import type {
   KnowledgeCardType,
   RecommendationResponse,
 } from '../types/contracts';
+import { ErgonomicsChatPanel } from './ErgonomicsChatPanel';
 import {
   RAG_COOLDOWN_MS,
   RAG_PERSISTENCE_MS,
@@ -40,7 +41,7 @@ interface MonitorViewProps {
   onBack: () => void;
 }
 
-type SidebarTab = 'calibrar' | 'monitor' | 'setup';
+type SidebarTab = 'calibrar' | 'monitor' | 'setup' | 'chat';
 
 const MEDIAPIPE_WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
@@ -827,6 +828,13 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           >
             3. Foto Setup
           </button>
+          <button
+            type="button"
+            className={`monitor-seg-btn ${activeTab === 'chat' ? 'active' : ''}`}
+            onClick={() => setActiveTab('chat')}
+          >
+            4. Chat RAG
+          </button>
         </div>
 
         <div className={`monitor-status-pill ${cameraActive ? 'online' : ''}`}>
@@ -931,10 +939,13 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           </div>
         </aside>
 
-        {/* Centro: Vídeo + Controles logo abaixo */}
+        {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG mantendo vídeo montado) */}
         <section className="monitor-center-stage">
+          {activeTab === 'chat' && <ErgonomicsChatPanel />}
+
           <div
             className={`monitor-stage-grid ${activeTab === 'calibrar' ? 'split-1x2' : ''}`}
+            style={activeTab === 'chat' ? { display: 'none' } : undefined}
           >
             <div className="monitor-video-frame">
               <video ref={videoRef} autoPlay playsInline muted className="monitor-video" />

@@ -7,7 +7,8 @@ import typeTooClose from '../../assets/img/types/type-1.jpg';
 import typeHeadTilt from '../../assets/img/types/type-3.jpg';
 import typeShoulderTilt from '../../assets/img/types/type-5.jpg';
 import typeForwardHead from '../../assets/img/types/type-7.jpg';
-import { KNOWLEDGE_CARDS, type DeviationType } from '../data/knowledgeCards';
+import { KNOWLEDGE_CARDS } from '../data/knowledgeCards';
+import type { DeviationType } from '../types/contracts';
 import {
   CALIBRATION_PROFILES,
   CalibrationCollector,
@@ -980,10 +981,51 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                       {primaryCard.titulo}
                     </strong>
                     <p style={{ marginBottom: '0.5rem' }}>{primaryCard.orientacaoCurta}</p>
-                    <p style={{ marginBottom: '0.5rem', color: 'var(--ink)', fontWeight: 600 }}>
-                      Dica: {primaryCard.acaoRecomendada}
-                    </p>
-                    <small style={{ opacity: 0.75 }}>{primaryCard.fonte}</small>
+                    <div
+                      style={{
+                        marginBottom: '0.5rem',
+                        padding: '0.45rem 0.6rem',
+                        borderLeft: '3px solid var(--coral)',
+                        background: 'rgba(255, 107, 74, 0.08)',
+                      }}
+                    >
+                      <strong style={{ display: 'block', fontSize: '0.8rem', marginBottom: '0.2rem' }}>
+                        Sugestão prática do sistema
+                      </strong>
+                      <p style={{ margin: 0, color: 'var(--ink)' }}>{primaryCard.acaoRecomendada}</p>
+                      {primaryCard.tipoFonte === 'heuristica' && (
+                        <small style={{ display: 'block', marginTop: '0.25rem', opacity: 0.8 }}>
+                          {primaryCard.avisoHeuristica ??
+                            'Heurística ergonômica do ErgoAI (sem citação normativa direta).'}
+                        </small>
+                      )}
+                    </div>
+                    {primaryCard.tipoFonte === 'oficial' && primaryCard.trechoEvidencia && (
+                      <div
+                        style={{
+                          padding: '0.45rem 0.6rem',
+                          borderLeft: '3px solid #059669',
+                          background: 'rgba(5, 150, 105, 0.07)',
+                        }}
+                      >
+                        <strong
+                          style={{
+                            display: 'block',
+                            fontSize: '0.8rem',
+                            marginBottom: '0.2rem',
+                            color: '#059669',
+                          }}
+                        >
+                          O que a fonte oficial diz
+                        </strong>
+                        <p style={{ margin: '0 0 0.25rem 0', fontStyle: 'italic' }}>
+                          &ldquo;{primaryCard.trechoEvidencia}&rdquo;
+                        </p>
+                        {primaryCard.fonte && (
+                          <small style={{ opacity: 0.8 }}>{primaryCard.fonte}</small>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>

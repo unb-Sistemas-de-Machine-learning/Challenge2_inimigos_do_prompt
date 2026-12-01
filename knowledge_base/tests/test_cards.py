@@ -1,4 +1,10 @@
-from knowledge_base.cards import main, normalizar, validar_cartao
+from knowledge_base.cards import (
+    DEFAULT_FRONTEND_CARDS_OUT,
+    gerar_typescript_cartoes,
+    main,
+    normalizar,
+    validar_cartao,
+)
 
 FONTES = {"oms": {"id": "oms", "versao": "2020", "arquivo_local": "oms.txt"}}
 PAGINAS = {"oms": [normalizar("Primeira página. Reduzir o tempo sedentário é recomendado."),
@@ -126,3 +132,39 @@ def test_corpus_falha_quando_trecho_inexistente(tmp_path):
         encoding="utf-8",
     )
     assert main(base_args) != 0
+
+
+def test_cartao_heuristica_valido_e_proibe_fonte_oficial_falsa():
+    heur_ok = {
+        "id": "card-pa",
+        "tipo_desvio": "anteriorizacao_cabeca",
+        "texto_curto": "Ausência detectada.",
+        "tipo_fonte": "heuristica",
+        "fonte_id": None,
+        "versao_fonte": None,
+        "trecho": None,
+        "aviso_heuristica": "Heurística operacional do ErgoAI sem citação normativa.",
+        "versao_cartao": "1",
+        "status": "rascunho",
+    }
+    assert validar_cartao(heur_ok, FONTES, PAGINAS, TIPOS, estrito=True) == ([], [])
+
+    # Proibido atribuir fonte oficial ou trecho em cartão heurístico
+    erros, _ = validar_cartao({**heur_ok, "fonte_id": "oms"}, FONTES, PAGINAS, TIPOS, estrito=True)
+    assert any("não pode atribuir fonte_id oficial" in e for e in erros)
+
+    erros, _ = validar_cartao({**heur_ok, "trecho": "texto inventado"}, FONTES, PAGINAS, TIPOS, estrito=True)
+    assert any("não pode preencher trecho normativo" in e for e in erros)
+
+    # Obrigatório informar aviso_heuristica
+    erros, _ = validar_cartao({**heur_ok, "aviso_heuristica": ""}, FONTES, PAGINAS, TIPOS, estrito=True)
+    assert any("aviso_heuristica" in e for e in erros)
+
+
+def test_frontend_knowledge_cards_sincronizado_com_yaml():
+    esperado = gerar_typescript_cartoes()
+    atual = DEFAULT_FRONTEND_CARDS_OUT.read_text(encoding="utf-8")
+    assert atual == esperado, (
+        "frontend/src/data/knowledgeCards.ts está fora de sincronia com knowledge_base/cards/*.yaml. "
+        "Rode: uv run --project backend python -m knowledge_base.cards --source corpus --export-frontend"
+    )

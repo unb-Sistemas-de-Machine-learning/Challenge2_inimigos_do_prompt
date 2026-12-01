@@ -10,6 +10,39 @@
 export type CameraMode = 'frontal' | 'lateral';
 export type FeedbackType = 'helpful' | 'false_alert';
 
+/** Padrões geométricos monitorados pelo motor postural (postureEngine.ts). */
+export type DeviationType =
+  | 'FORWARD_HEAD'
+  | 'TOO_CLOSE'
+  | 'SHOULDER_TILT'
+  | 'HEAD_TILT'
+  | 'ELEVATED_SHOULDERS'
+  | 'TRUNK_ROTATION';
+
+/** Todos os códigos de cartões de conhecimento (inclui eventos temporais/ausência). */
+export type KnowledgeCardType = DeviationType | 'PROLONGED_ABSENCE' | 'BREAK_NEEDED';
+
+export type KnowledgeCardSourceKind = 'oficial' | 'heuristica';
+
+export interface KnowledgeCard {
+  id: string;
+  tipo: KnowledgeCardType;
+  titulo: string;
+  severidadeLabel: string;
+  orientacaoCurta: string;
+  acaoRecomendada: string;
+  tipoFonte: KnowledgeCardSourceKind;
+  fonte: string | null;
+  fonteId: string | null;
+  versaoFonte: string | null;
+  secao: string | null;
+  pagina: number | null;
+  trechoEvidencia: string | null;
+  avisoHeuristica: string | null;
+  versaoCartao: string;
+  status: 'rascunho' | 'aprovado';
+}
+
 /** A lista oficial de códigos de desvio fica em knowledge_base/cards/_tipos_desvio.yaml. */
 export type DeviationCode = string;
 

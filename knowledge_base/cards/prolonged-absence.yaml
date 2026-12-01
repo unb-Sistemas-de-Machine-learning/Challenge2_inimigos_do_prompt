@@ -1,0 +1,16 @@
+id: card-prolonged-absence-v1
+tipo_desvio: PROLONGED_ABSENCE
+titulo: "Ausência Prolongada Detectada (Pausa de Recuperação)"
+categoria: "Recuperação / Ausência do Posto"
+texto_curto: "Você permaneceu fora do enquadramento da câmera pelo intervalo configurado como pausa de recuperação."
+acao_recomendada: "Os alertas posturais acumulados foram reiniciados automaticamente pelo sistema. Ao retornar ao posto, confirme se sua postura e distância da tela estão confortáveis."
+tipo_fonte: heuristica
+fonte_id: null
+versao_fonte: null
+secao: null
+pagina: null
+trecho: null
+aviso_heuristica: "Heurística operacional do ErgoAI: a detecção de ausência prolongada pela webcam e o reinício dos alertas são regras do sistema, sem citação normativa direta na NR-17 ou na OMS 2020."
+versao_cartao: "1"
+status: rascunho
+revisado_por: []

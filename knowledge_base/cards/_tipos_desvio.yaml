@@ -1,7 +1,10 @@
-# Alinhado aos códigos usados no protótipo (prototipo/js/knowledge-cards.js).
+# Lista oficial de códigos de desvio/cartões (sincronizada com frontend/src/types/contracts.ts).
 tipos:
   - FORWARD_HEAD
   - TOO_CLOSE
   - SHOULDER_TILT
   - HEAD_TILT
+  - ELEVATED_SHOULDERS
+  - TRUNK_ROTATION
+  - PROLONGED_ABSENCE
   - BREAK_NEEDED

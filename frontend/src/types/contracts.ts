@@ -118,9 +118,34 @@ export interface ChatRequest {
   question: string;
 }
 
+export type RecommendationMode = 'rag_llm' | 'rag_extractive' | 'insufficient_evidence';
+
+export interface RecommendationResponse extends GroundedRecommendation {
+  safety: SafetyDecision;
+  mode: RecommendationMode;
+  local_alerts_independent: boolean;
+}
+
+export interface KnowledgeStatusResponse {
+  status: 'indexed' | 'not_indexed';
+  detail: string;
+  chroma_chunks: number;
+  corpus_chunks: number;
+  retrieval_mode: 'hybrid_chroma_bm25' | 'bm25_only' | 'bm25_corpus' | 'unavailable';
+  metadata_schema?: string | null;
+  embedder?: string | null;
+  embedder_loaded: boolean;
+  degraded_reason?: string | null;
+}
+
 export interface FeedbackRequest {
   event_id: string;
   feedback_type: FeedbackType;
+}
+
+export interface FeedbackResponse {
+  status: string;
+  event_id: string;
 }
 
 // ============================================================================

@@ -1142,6 +1142,129 @@ body {
   color: var(--text-muted);
 }
 
+.rag-status-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+}
+
+.rag-status-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(22, 22, 22, 0.16);
+  background: #ffffff;
+  color: var(--ink);
+}
+
+.rag-status-badge.status-online_rag {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+
+.rag-status-badge.status-offline_fallback {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+.rag-status-badge.status-loading {
+  background: #e0f2fe;
+  color: #075985;
+  border-color: #7dd3fc;
+}
+
+.rag-online-answer {
+  margin-bottom: 0.55rem;
+  padding: 0.5rem 0.65rem;
+  border-left: 3px solid var(--coral);
+  background: rgba(255, 107, 74, 0.08);
+  border-radius: 0 8px 8px 0;
+}
+
+.rag-evidence-block {
+  padding: 0.5rem 0.65rem;
+  border-left: 3px solid #059669;
+  background: rgba(5, 150, 105, 0.07);
+  border-radius: 0 8px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.rag-quote-item {
+  border-bottom: 1px dashed rgba(5, 150, 105, 0.25);
+  padding-bottom: 0.35rem;
+}
+
+.rag-quote-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.feedback-bar {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(22, 22, 22, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.feedback-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.feedback-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.feedback-btn {
+  flex: 1;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 0.38rem 0.6rem;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.feedback-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.feedback-btn-helpful {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.feedback-btn-false {
+  background: #fff4f0;
+  color: #c2410c;
+}
+
+.feedback-confirmation {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #059669;
+}
+
 @media (max-width: 1080px) {
   .monitor-layout,
   .monitor-stage-grid.split-1x2 {

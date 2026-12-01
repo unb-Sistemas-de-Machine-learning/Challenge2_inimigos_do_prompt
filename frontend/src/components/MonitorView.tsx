@@ -8,7 +8,22 @@ import typeHeadTilt from '../../assets/img/types/type-3.jpg';
 import typeShoulderTilt from '../../assets/img/types/type-5.jpg';
 import typeForwardHead from '../../assets/img/types/type-7.jpg';
 import { KNOWLEDGE_CARDS } from '../data/knowledgeCards';
-import type { DeviationType } from '../types/contracts';
+import { fetchRecommendation, submitFeedback } from '../services/api';
+import type {
+  DeviationType,
+  FeedbackType,
+  KnowledgeCardType,
+  RecommendationResponse,
+} from '../types/contracts';
+import {
+  RAG_COOLDOWN_MS,
+  RAG_PERSISTENCE_MS,
+  buildPostureEvent,
+  generateEventId,
+  isUsableOnlineRecommendation,
+  mapFeedbackTypeToLocal,
+  shouldRequestRecommendation,
+} from './monitorRecommendations';
 import {
   CALIBRATION_PROFILES,
   CalibrationCollector,
@@ -190,6 +205,14 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const calibrationRef = useRef<CalibrationData | null>(null);
   const calibratingRef = useRef(false);
   const showOverlayRef = useRef(true);
+  const alertSinceRef = useRef<Partial<Record<KnowledgeCardType, number>>>({});
+  const lastRagRequestRef = useRef<Partial<Record<KnowledgeCardType, number>>>({});
+  const ragInFlightRef = useRef(false);
+  const lastConfidenceRef = useRef(0);
+  const measuredRef = useRef<Record<DeviationType, number> | null>(null);
+  const ratiosRef = useRef<Record<DeviationType, number> | null>(null);
+  const activeEventIdRef = useRef<string | null>(null);
+  const prevAlertTypeRef = useRef<KnowledgeCardType | null>(null);
 
   const [isPreloading, setIsPreloading] = useState(true);
   const [modelReady, setModelReady] = useState(false);
@@ -253,6 +276,17 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [prolongedAbsence, setProlongedAbsence] = useState(false);
   const [measured, setMeasured] = useState<Record<DeviationType, number> | null>(null);
   const [ratios, setRatios] = useState<Record<DeviationType, number> | null>(null);
+  const [ragRecommendation, setRagRecommendation] =
+    useState<RecommendationResponse | null>(null);
+  const [ragSourceStatus, setRagSourceStatus] = useState<
+    'local_card' | 'loading' | 'online_rag' | 'offline_fallback'
+  >('local_card');
+  const [toleranceFactor, setToleranceFactor] = useState(1.0);
+  const [feedbackNotice, setFeedbackNotice] = useState<{
+    type: FeedbackType;
+    synced: boolean;
+    toleranceFactor: number;
+  } | null>(null);
 
   useEffect(() => {
     showOverlayRef.current = showOverlay;
@@ -515,12 +549,31 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       }
 
       const evaluation = comparatorRef.current.evaluate(features);
+      lastConfidenceRef.current = features.avgConfidence;
+      const nowEpochMs = Date.now();
+      const activeSet = new Set<KnowledgeCardType>(evaluation.activeAlerts);
+      if (evaluation.prolongedAbsence) {
+        activeSet.add('PROLONGED_ABSENCE');
+      }
+      for (const key of Object.keys(alertSinceRef.current) as KnowledgeCardType[]) {
+        if (!activeSet.has(key)) {
+          delete alertSinceRef.current[key];
+        }
+      }
+      for (const key of activeSet) {
+        if (alertSinceRef.current[key] === undefined) {
+          alertSinceRef.current[key] = nowEpochMs;
+        }
+      }
+
       setActiveAlerts(evaluation.activeAlerts);
       setProlongedAbsence(Boolean(evaluation.prolongedAbsence));
       if ('measuredValues' in evaluation && evaluation.measuredValues) {
+        measuredRef.current = evaluation.measuredValues;
         setMeasured(evaluation.measuredValues);
       }
       if ('ratios' in evaluation && evaluation.ratios) {
+        ratiosRef.current = evaluation.ratios;
         setRatios(evaluation.ratios);
       }
       if (evaluation.prolongedAbsence) {
@@ -598,6 +651,115 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
     return () => window.clearInterval(intervalId);
   }, [cameraActive, modelReady]);
+
+  const primaryAlertType: KnowledgeCardType | null = prolongedAbsence
+    ? 'PROLONGED_ABSENCE'
+    : activeAlerts[0] ?? null;
+
+  useEffect(() => {
+    if (primaryAlertType !== prevAlertTypeRef.current) {
+      prevAlertTypeRef.current = primaryAlertType;
+      setFeedbackNotice(null);
+      setRagRecommendation(null);
+      setRagSourceStatus('local_card');
+      activeEventIdRef.current = primaryAlertType ? generateEventId() : null;
+    }
+
+    if (!ragAlertsEnabled || !primaryAlertType) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let disposed = false;
+
+    const maybeFetchRecommendation = async () => {
+      const nowMs = Date.now();
+      const startedAt = alertSinceRef.current[primaryAlertType] ?? nowMs;
+      const persistedMs = Math.max(0, nowMs - startedAt);
+      const shouldFetch = shouldRequestRecommendation({
+        ragAlertsEnabled,
+        label: primaryAlertType,
+        persistedMs,
+        lastRequestedAtMs: lastRagRequestRef.current[primaryAlertType],
+        inFlight: ragInFlightRef.current,
+        nowMs,
+        minPersistenceMs: RAG_PERSISTENCE_MS,
+        cooldownMs: RAG_COOLDOWN_MS,
+      });
+      if (!shouldFetch) return;
+
+      ragInFlightRef.current = true;
+      lastRagRequestRef.current[primaryAlertType] = nowMs;
+      setRagSourceStatus('loading');
+
+      const event = buildPostureEvent({
+        eventId: activeEventIdRef.current ?? generateEventId(),
+        label: primaryAlertType,
+        landmarksConfidence: lastConfidenceRef.current || 0.8,
+        durationMinutes: persistedMs / 60_000,
+        measured: measuredRef.current,
+        ratioConfidence:
+          primaryAlertType === 'PROLONGED_ABSENCE'
+            ? undefined
+            : ratiosRef.current?.[primaryAlertType],
+        cameraMode: 'frontal',
+      });
+      activeEventIdRef.current = event.event_id;
+
+      try {
+        const resp = await fetchRecommendation(event, { signal: controller.signal });
+        if (disposed) return;
+        if (isUsableOnlineRecommendation(resp)) {
+          setRagRecommendation(resp);
+          setRagSourceStatus('online_rag');
+        } else {
+          setRagRecommendation(null);
+          setRagSourceStatus('offline_fallback');
+        }
+      } catch (err) {
+        if (disposed) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setRagRecommendation(null);
+        setRagSourceStatus('offline_fallback');
+      } finally {
+        ragInFlightRef.current = false;
+      }
+    };
+
+    void maybeFetchRecommendation();
+    const timerId = window.setInterval(() => {
+      void maybeFetchRecommendation();
+    }, 1000);
+
+    return () => {
+      disposed = true;
+      controller.abort();
+      window.clearInterval(timerId);
+    };
+  }, [ragAlertsEnabled, primaryAlertType]);
+
+  const handleAlertFeedback = async (feedbackType: FeedbackType) => {
+    const updatedFactor = comparatorRef.current.applyFeedback(
+      mapFeedbackTypeToLocal(feedbackType),
+    );
+    setToleranceFactor(updatedFactor);
+    const eventId = activeEventIdRef.current ?? generateEventId();
+    activeEventIdRef.current = eventId;
+    try {
+      await submitFeedback({ event_id: eventId, feedback_type: feedbackType });
+      setFeedbackNotice({
+        type: feedbackType,
+        synced: true,
+        toleranceFactor: updatedFactor,
+      });
+    } catch {
+      setFeedbackNotice({
+        type: feedbackType,
+        synced: false,
+        toleranceFactor: updatedFactor,
+      });
+    }
+  };
 
   if (isPreloading) {
     return (
@@ -763,6 +925,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             <div className="sidebar-chips">
               <span>{modelReady ? 'MediaPipe OK' : 'Carregando IA'}</span>
               <span>{calibration ? `Calibrado (${activeProfile === 'notebook' ? 'Notebook' : 'Monitor Ext.'})` : 'Sem referência'}</span>
+              <span>Tolerância {toleranceFactor.toFixed(2)}x</span>
               <span>100% Local</span>
             </div>
           </div>
@@ -971,61 +1134,144 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                   'Alertas e dicas de postura pausados no momento.'
                 ) : primaryCard ? (
                   <>
-                    <strong
-                      style={{
-                        display: 'block',
-                        marginBottom: '0.35rem',
-                        color: 'var(--coral)',
-                      }}
-                    >
-                      {primaryCard.titulo}
-                    </strong>
-                    <p style={{ marginBottom: '0.5rem' }}>{primaryCard.orientacaoCurta}</p>
-                    <div
-                      style={{
-                        marginBottom: '0.5rem',
-                        padding: '0.45rem 0.6rem',
-                        borderLeft: '3px solid var(--coral)',
-                        background: 'rgba(255, 107, 74, 0.08)',
-                      }}
-                    >
-                      <strong style={{ display: 'block', fontSize: '0.8rem', marginBottom: '0.2rem' }}>
-                        Sugestão prática do sistema
-                      </strong>
-                      <p style={{ margin: 0, color: 'var(--ink)' }}>{primaryCard.acaoRecomendada}</p>
-                      {primaryCard.tipoFonte === 'heuristica' && (
-                        <small style={{ display: 'block', marginTop: '0.25rem', opacity: 0.8 }}>
-                          {primaryCard.avisoHeuristica ??
-                            'Heurística ergonômica do ErgoAI (sem citação normativa direta).'}
+                    <div className="rag-status-header">
+                      <strong style={{ color: 'var(--coral)' }}>{primaryCard.titulo}</strong>
+                      <span className={`rag-status-badge status-${ragSourceStatus}`}>
+                        {ragSourceStatus === 'online_rag' && ragRecommendation
+                          ? `RAG Online · ${ragRecommendation.mode === 'rag_llm' ? 'RAG + LLM' : 'RAG Extrativo'}`
+                          : ragSourceStatus === 'loading'
+                            ? 'Consultando RAG...'
+                            : ragSourceStatus === 'offline_fallback'
+                              ? 'Modo offline · Cartão local validado'
+                              : 'Cartão local validado'}
+                      </span>
+                    </div>
+
+                    {ragSourceStatus === 'online_rag' && ragRecommendation ? (
+                      <>
+                        <div className="rag-online-answer">
+                          <strong
+                            style={{
+                              display: 'block',
+                              fontSize: '0.8rem',
+                              marginBottom: '0.25rem',
+                            }}
+                          >
+                            Recomendação fundamentada (API RAG)
+                          </strong>
+                          <p style={{ margin: 0, color: 'var(--ink)' }}>
+                            {ragRecommendation.recommendation}
+                          </p>
+                        </div>
+
+                        <div className="rag-evidence-block">
+                          <strong
+                            style={{
+                              display: 'block',
+                              fontSize: '0.8rem',
+                              marginBottom: '0.25rem',
+                              color: '#059669',
+                            }}
+                          >
+                            Evidências oficiais ({ragRecommendation.evidence.length})
+                          </strong>
+                          {ragRecommendation.evidence.map((ev, idx) => (
+                            <div
+                              key={`${ev.document_id}-${idx}`}
+                              className="rag-quote-item"
+                            >
+                              <p style={{ margin: '0 0 0.2rem 0', fontStyle: 'italic' }}>
+                                &ldquo;{ev.exact_quote}&rdquo;
+                              </p>
+                              <small style={{ opacity: 0.8 }}>
+                                {ev.source}
+                                {ev.section ? ` · ${ev.section}` : ''}
+                                {ev.page !== undefined && ev.page !== null
+                                  ? ` · p. ${ev.page}`
+                                  : ''}
+                              </small>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p style={{ marginBottom: '0.5rem' }}>{primaryCard.orientacaoCurta}</p>
+                        <div
+                          style={{
+                            marginBottom: '0.5rem',
+                            padding: '0.45rem 0.6rem',
+                            borderLeft: '3px solid var(--coral)',
+                            background: 'rgba(255, 107, 74, 0.08)',
+                          }}
+                        >
+                          <strong style={{ display: 'block', fontSize: '0.8rem', marginBottom: '0.2rem' }}>
+                            Sugestão prática do sistema
+                          </strong>
+                          <p style={{ margin: 0, color: 'var(--ink)' }}>{primaryCard.acaoRecomendada}</p>
+                          {primaryCard.tipoFonte === 'heuristica' && (
+                            <small style={{ display: 'block', marginTop: '0.25rem', opacity: 0.8 }}>
+                              {primaryCard.avisoHeuristica ??
+                                'Heurística ergonômica do ErgoAI (sem citação normativa direta).'}
+                            </small>
+                          )}
+                        </div>
+                        {primaryCard.tipoFonte === 'oficial' && primaryCard.trechoEvidencia && (
+                          <div
+                            style={{
+                              padding: '0.45rem 0.6rem',
+                              borderLeft: '3px solid #059669',
+                              background: 'rgba(5, 150, 105, 0.07)',
+                            }}
+                          >
+                            <strong
+                              style={{
+                                display: 'block',
+                                fontSize: '0.8rem',
+                                marginBottom: '0.2rem',
+                                color: '#059669',
+                              }}
+                            >
+                              O que a fonte oficial diz
+                            </strong>
+                            <p style={{ margin: '0 0 0.25rem 0', fontStyle: 'italic' }}>
+                              &ldquo;{primaryCard.trechoEvidencia}&rdquo;
+                            </p>
+                            {primaryCard.fonte && (
+                              <small style={{ opacity: 0.8 }}>{primaryCard.fonte}</small>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    <div className="feedback-bar">
+                      <span className="feedback-label">Este alerta ajudou?</span>
+                      <div className="feedback-actions">
+                        <button
+                          type="button"
+                          className="feedback-btn feedback-btn-helpful"
+                          onClick={() => void handleAlertFeedback('helpful')}
+                        >
+                          Útil
+                        </button>
+                        <button
+                          type="button"
+                          className="feedback-btn feedback-btn-false"
+                          onClick={() => void handleAlertFeedback('false_alert')}
+                        >
+                          Falso Alerta
+                        </button>
+                      </div>
+                      {feedbackNotice && (
+                        <small className="feedback-confirmation">
+                          {feedbackNotice.synced
+                            ? 'Feedback registrado na API'
+                            : 'Salvo localmente (modo offline)'}{' '}
+                          · Tolerância local: {feedbackNotice.toleranceFactor.toFixed(2)}x
                         </small>
                       )}
                     </div>
-                    {primaryCard.tipoFonte === 'oficial' && primaryCard.trechoEvidencia && (
-                      <div
-                        style={{
-                          padding: '0.45rem 0.6rem',
-                          borderLeft: '3px solid #059669',
-                          background: 'rgba(5, 150, 105, 0.07)',
-                        }}
-                      >
-                        <strong
-                          style={{
-                            display: 'block',
-                            fontSize: '0.8rem',
-                            marginBottom: '0.2rem',
-                            color: '#059669',
-                          }}
-                        >
-                          O que a fonte oficial diz
-                        </strong>
-                        <p style={{ margin: '0 0 0.25rem 0', fontStyle: 'italic' }}>
-                          &ldquo;{primaryCard.trechoEvidencia}&rdquo;
-                        </p>
-                        {primaryCard.fonte && (
-                          <small style={{ opacity: 0.8 }}>{primaryCard.fonte}</small>
-                        )}
-                      </div>
-                    )}
                   </>
                 ) : (
                   <>

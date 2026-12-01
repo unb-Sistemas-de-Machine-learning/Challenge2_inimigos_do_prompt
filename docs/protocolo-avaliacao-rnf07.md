@@ -20,14 +20,16 @@ Este protocolo padroniza o cálculo reproduzível de **Precision**, **Recall**, 
 
 ### 2.1. Escopo, limiares atuais e formato do dataset
 
-- **Arquivo:** `evals/datasets/postura_cenarios.json` (somente coordenadas numéricas compatíveis com `frontend/src/types/coleta.ts`: `t_ms` e `pose` com 13 pontos `{ x, y, z, visibilidade }`).
-- **Classes positivas avaliadas pelo motor geométrico (`BASE_THRESHOLDS` em `frontend/src/posture-engine/postureEngine.ts`):**
-  - `FORWARD_HEAD`: `thresholdOn = 18.0%` (`hysteresisRatio = 0.78`)
-  - `TOO_CLOSE`: `thresholdOn = 18.0%` (`hysteresisRatio = 0.78`)
+- **Arquivo:** `evals/datasets/postura_cenarios.json` (versão `3`, `30` cenários sintéticos controlados — somente coordenadas numéricas compatíveis com `frontend/src/types/coleta.ts`: `t_ms` e `pose` com 13 pontos `{ x, y, z, visibilidade }`).
+- **Classes positivas avaliadas pelo motor geométrico (`BASE_THRESHOLDS` em `frontend/src/posture-engine/postureEngine.ts`, `v1.1.0-post-mvp`, perfil padrão `notebook`):**
+  - `FORWARD_HEAD`: `thresholdOn = 18.0%` (`18.9%` no perfil `notebook` com multiplicador `1.05`; `hysteresisRatio = 0.78`)
+  - `TOO_CLOSE`: `thresholdOn = 18.0%` via ponderação `60%` distância interocular + `40%` largura dos ombros (`hysteresisRatio = 0.78`)
   - `SHOULDER_TILT`: `thresholdOn = 25.0%` via tangente (`tan(|Δângulo|) * 100`, equivalente a ~`14.04°`; `hysteresisRatio = 0.78`)
   - `HEAD_TILT`: `thresholdOn = 14.0°` (`hysteresisRatio = 0.78`)
-- **Classes negativas:** `postura_adequada`, `movimento_momentaneo` (desvio < `4000 ms`, testa RN03) e `baixa_confianca` (visibilidade abaixo de `0.40` ou enquadramento insuficiente, testa RN04/RN05).
-- **`BREAK_NEEDED`:** por ser disparado por temporizador de sessão no frontend (e não por landmarks geométricos), não integra a matriz geométrica da Parte A e é avaliado na Parte B (recuperação OMS 2020 + mapeamento de cartão).
+  - `ELEVATED_SHOULDERS`: `thresholdOn = 14.0%` (elevação normalizada da linha média dos ombros sem queda equivalente do nariz, com desconto para evitar falso positivo cruzado em `FORWARD_HEAD`; `hysteresisRatio = 0.78`)
+  - `TRUNK_ROTATION`: `thresholdOn = 22.0%` (`23.1%` no perfil `notebook` com multiplicador `1.05`; `70%` assimetria de profundidade Z + `30%` estreitamento projetivo 2D compensado pela distância interocular; `hysteresisRatio = 0.78`)
+- **Classes negativas:** `postura_adequada` (incluindo afastamento linear da câmera sem rotação axial), `movimento_momentaneo` (desvio < `4000 ms`, testa RN03) e `baixa_confianca` (visibilidade abaixo de `0.40` ou enquadramento insuficiente, testa RN04/RN05).
+- **`BREAK_NEEDED` e `PROLONGED_ABSENCE`:** `BREAK_NEEDED` é disparado por temporizador de sessão no frontend (avaliado na Parte B via OMS 2020 e cobertura de cartões); `PROLONGED_ABSENCE` é avaliado por ausência de landmarks acima de `60 s` na suíte unitária do motor (`postureEngine.test.ts`) e em `evals/posture_heuristics_eval.py`.
 
 ### 2.2. Execução sem duplicação de regras
 
@@ -35,8 +37,9 @@ O adaptador `evals/run_posture_engine.mjs` importa diretamente `frontend/src/pos
 
 ### 2.3. Fórmulas das métricas (RNF07)
 
-Para cada classe `c` em `{FORWARD_HEAD, TOO_CLOSE, SHOULDER_TILT, HEAD_TILT}` (e também para a visão binária global "qualquer alerta emitido" vs. "cenário sem desvio"):
+Para cada classe `c` em `{FORWARD_HEAD, TOO_CLOSE, SHOULDER_TILT, HEAD_TILT, ELEVATED_SHOULDERS, TRUNK_ROTATION}` (e também para a visão binária global "qualquer alerta emitido" vs. "cenário sem desvio"):
 
+- `n` (suporte): quantidade de cenários rotulados como `c` (`TP + FN`).
 - `TP`: cenário rotulado como `c` em que o motor disparou alerta para `c`.
 - `FP`: cenário não rotulado como `c` em que o motor disparou alerta para `c`.
 - `FN`: cenário rotulado como `c` em que o motor não disparou alerta para `c`.
@@ -49,7 +52,28 @@ Fórmulas (com retorno `0.0` quando o denominador for zero):
 - `F1 = 2 * Precision * Recall / (Precision + Recall)`
 - `FPR = FP / (FP + TN)`
 
-O relatório apresenta métricas **por classe**, **média macro**, **média micro**, **binário de alerta**, **taxa de quadros `LOW_CONFIDENCE`** e **latência média por cenário** (ressalvando que mede apenas o motor geométrico em Node.js, sem MediaPipe).
+O relatório apresenta métricas **por classe** (com `n` explícito), **média macro** (calculada apenas sobre classes com suporte `n > 0` ou predições `FP > 0`, evitando distorção artificial por classes vazias e sinalizando explicitamente caso alguma classe tenha `n = 0`), **média micro**, **binário de alerta**, **taxa de quadros `LOW_CONFIDENCE`** e **latência média por cenário** (ressalvando que mede apenas o motor geométrico em Node.js, sem MediaPipe).
+
+### 2.4. Resultados do baseline sintético controlado (`n = 30`)
+
+Medição executada sobre `evals/datasets/postura_cenarios.json` (v3: **18 cenários positivos** com `n = 3` em cada uma das 6 classes geométricas + **12 cenários negativos**, sendo 5 de postura adequada/afastamento linear, 5 movimentos momentâneos `< 4000 ms` e 2 de baixa confiança) usando `frontend/src/posture-engine/postureEngine.ts` (`v1.1.0-post-mvp`):
+
+> **Aviso de escopo:** estes números representam um **baseline sintético controlado de regressão do motor** (landmarks numéricos gerados para validar limiares, persistência temporal RN03, ausência de falso positivo cruzado entre `ELEVATED_SHOULDERS`/`FORWARD_HEAD` e distinção entre `TRUNK_ROTATION` e afastamento linear). Eles **não representam** desempenho em vídeo real com voluntários. Os 2 falsos negativos (`tc_sutil_borda` e `ht_sutil_borda`) são casos intencionais de borda logo abaixo do limiar (`+16.5%` vs. `18%` e `13.0°` vs. `14°`).
+
+| Classe | `n` | TP | FP | FN | TN | Precision | Recall | F1 | FPR |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `FORWARD_HEAD` | 3 | 3 | 0 | 0 | 27 | `1.0000` | `1.0000` | `1.0000` | `0.0000` |
+| `TOO_CLOSE` | 3 | 2 | 0 | 1 | 27 | `1.0000` | `0.6667` | `0.8000` | `0.0000` |
+| `SHOULDER_TILT` | 3 | 3 | 0 | 0 | 27 | `1.0000` | `1.0000` | `1.0000` | `0.0000` |
+| `HEAD_TILT` | 3 | 2 | 0 | 1 | 27 | `1.0000` | `0.6667` | `0.8000` | `0.0000` |
+| `ELEVATED_SHOULDERS` | 3 | 3 | 0 | 0 | 27 | `1.0000` | `1.0000` | `1.0000` | `0.0000` |
+| `TRUNK_ROTATION` | 3 | 3 | 0 | 0 | 27 | `1.0000` | `1.0000` | `1.0000` | `0.0000` |
+| **MACRO (6/6 classes)** | - | - | - | - | - | **`1.0000`** | **`0.8889`** | **`0.9333`** | **`0.0000`** |
+| **MICRO** | 18 | 16 | 0 | 2 | 162 | **`1.0000`** | **`0.8889`** | **`0.9412`** | **`0.0000`** |
+| **BINÁRIO ALERTA** | 18 | 16 | 0 | 2 | 12 | **`1.0000`** | **`0.8889`** | **`0.9412`** | **`0.0000`** |
+
+- **Taxa de quadros `LOW_CONFIDENCE`:** `6.67%` (correspondente aos 2 cenários negativos de baixa confiança).
+- **Latência média por cenário (motor puro em Node.js, sem MediaPipe):** `~1.7 ms`.
 
 ---
 

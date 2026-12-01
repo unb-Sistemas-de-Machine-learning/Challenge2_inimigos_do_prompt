@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -203,6 +204,8 @@ def test_endpoint_knowledge_status_reflete_estado_real(tmp_path: Path, monkeypat
     assert body_ok["retrieval_mode"] == "hybrid_chroma_bm25"
     assert body_ok["metadata_schema"] == "spec-6.5-v2"
     assert body_ok["embedder"] == "hash"
+    assert body_ok["embedder_loaded"] is True
+    assert body_ok["degraded_reason"] is None
 
     # Caso 2: ChromaDB ausente, apenas corpus BM25
     monkeypatch.setattr(
@@ -220,4 +223,58 @@ def test_endpoint_knowledge_status_reflete_estado_real(tmp_path: Path, monkeypat
     assert body_bm25["status"] == "not_indexed"
     assert body_bm25["chroma_chunks"] == 0
     assert body_bm25["corpus_chunks"] == 4
-    assert body_bm25["retrieval_mode"] == "bm25_corpus"
+    assert body_bm25["retrieval_mode"] == "bm25_only"
+    assert body_bm25["embedder_loaded"] is False
+    assert body_bm25["degraded_reason"]
+
+
+def test_degradacao_explicita_quando_embedder_falha_com_chroma_presente(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    pytest.importorskip("chromadb")
+    import knowledge_base.embed as embed_mod
+
+    chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+
+    def _falhar_embedder(name: str):
+        raise ModuleNotFoundError("No module named 'sentence_transformers'")
+
+    monkeypatch.setattr(embed_mod, "get_embedder", _falhar_embedder)
+
+    retriever = HybridRetriever(
+        chroma_persist_dir=idx_dir,
+        corpus_chunks_path=chunks_path,
+        kb_manifest_path=manifest_path,
+    )
+
+    # 1) status() reporta modo efetivo bm25_only, embedder_loaded=False e motivo explícito
+    st = retriever.status()
+    assert st["chroma_chunks"] == 4
+    assert st["corpus_chunks"] == 4
+    assert st["retrieval_mode"] == "bm25_only"
+    assert st["embedder_loaded"] is False
+    assert st["degraded_reason"] and "sentence_transformers" in st["degraded_reason"]
+
+    # 2) GET /api/v1/knowledge/status espelha os mesmos campos
+    monkeypatch.setattr(routes, "_get_knowledge_retriever", lambda: retriever)
+    client = TestClient(app)
+    resp = client.get("/api/v1/knowledge/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["retrieval_mode"] == "bm25_only"
+    assert body["embedder_loaded"] is False
+    assert body["degraded_reason"] and "sentence_transformers" in body["degraded_reason"]
+
+    # 3) retrieve() degrada para BM25 emitindo WARNING explícito apenas uma vez por instância (sem spam)
+    with caplog.at_level(logging.WARNING, logger="app.rag.retriever"):
+        hits_1 = retriever.retrieve("altura do monitor", top_k=2, mode="hybrid_filtered", scope="general")
+        hits_2 = retriever.retrieve("altura do monitor", top_k=2, mode="hybrid_filtered", scope="general")
+
+    assert len(hits_1) == 1 and hits_1[0].chunk_id == "nr17-geral-1"
+    assert len(hits_2) == 1 and hits_2[0].chunk_id == "nr17-geral-1"
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "bm25_only" in warnings[0].message
+    assert "sentence_transformers" in warnings[0].message

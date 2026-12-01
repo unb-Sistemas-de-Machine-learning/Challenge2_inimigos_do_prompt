@@ -139,6 +139,7 @@ class HybridRetriever:
         self._corpus_tokens: list[list[str]] = []
         self._bm25: BM25Okapi | None = None
         self._embedder_cache: tuple[str, Any] | None = None
+        self._degradation_logged_reasons: set[str] = set()
         self._load_corpus()
 
     def _load_corpus(self) -> None:
@@ -185,25 +186,47 @@ class HybridRetriever:
         except Exception:  # noqa: BLE001 - ChromaDB é opcional quando apenas BM25 está ativo
             return None
 
-    def _encode_for_chroma(self, query: str) -> list[list[float]] | None:
+    def _warn_degradation_once(self, reason: str, mode: str) -> None:
+        key = f"{mode}:{reason}"
+        if key not in self._degradation_logged_reasons:
+            self._degradation_logged_reasons.add(key)
+            logger.warning(
+                "Busca vetorial indisponível no modo '%s'; degradando para bm25_only (%s).",
+                mode,
+                reason,
+            )
+
+    def _resolve_embedder(self) -> tuple[Any | None, str | None, str | None]:
+        """Carrega o embedder configurado (com cache) e retorna (embedder, nome, erro)."""
         embedder_name = self.embedder_override
         if not embedder_name:
             manifest = self._read_manifest()
-            embedder_name = manifest.get("parametros", {}).get("embedder", "")
+            embedder_name = manifest.get("parametros", {}).get("embedder") or None
         if not embedder_name:
-            return None
+            return None, None, "Nenhum embedder configurado no manifesto ou override."
+        if self._embedder_cache is not None and self._embedder_cache[0] == embedder_name:
+            return self._embedder_cache[1], embedder_name, None
         try:
-            if self._embedder_cache is None or self._embedder_cache[0] != embedder_name:
-                from knowledge_base.embed import get_embedder
+            from knowledge_base.embed import get_embedder
 
-                self._embedder_cache = (embedder_name, get_embedder(embedder_name))
-            return self._embedder_cache[1].encode([query])
-        except Exception as exc:  # noqa: BLE001 - embedder pode não estar instalado sem --extra rag
-            logger.debug("Embedder indisponível para busca vetorial (%s); usando BM25.", exc)
-            return None
+            embedder = get_embedder(embedder_name)
+            self._embedder_cache = (embedder_name, embedder)
+            return embedder, embedder_name, None
+        except Exception as exc:  # noqa: BLE001 - ambiente pode não ter --extra rag instalado
+            reason = f"Falha ao carregar embedder '{embedder_name}': {exc}"
+            return None, embedder_name, reason
+
+    def _encode_for_chroma(self, query: str) -> tuple[list[list[float]] | None, str | None]:
+        embedder, _, err = self._resolve_embedder()
+        if embedder is None:
+            return None, err
+        try:
+            return embedder.encode([query]), None
+        except Exception as exc:  # noqa: BLE001
+            return None, f"Falha ao gerar embedding da consulta: {exc}"
 
     def status(self) -> dict[str, Any]:
-        """Retorna estado atual dos índices (ChromaDB, corpus BM25, schema e embedder)."""
+        """Retorna estado efetivo dos índices (ChromaDB, corpus BM25, embedder e eventual degradação)."""
         col = self._get_chroma_collection()
         chroma_count = 0
         if col is not None:
@@ -216,21 +239,42 @@ class HybridRetriever:
         params = self._read_manifest().get("parametros", {})
         metadata_schema = params.get("metadata_schema")
         embedder_name = self.embedder_override or params.get("embedder")
+        embedder_loaded = False
+        degraded_reason: str | None = None
 
         if chroma_count > 0:
-            mode = "hybrid_chroma_bm25"
-            status_val = "indexed"
-            detail = f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25."
+            embedder_obj, resolved_name, emb_err = self._resolve_embedder()
+            embedder_name = resolved_name or embedder_name
+            if embedder_obj is not None:
+                embedder_loaded = True
+                mode = "hybrid_chroma_bm25"
+                status_val = "indexed"
+                detail = f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25."
+            else:
+                degraded_reason = emb_err or "Embedder vetorial indisponível."
+                if corpus_count > 0:
+                    mode = "bm25_only"
+                    status_val = "not_indexed"
+                    detail = (
+                        f"ChromaDB presente ({chroma_count} chunks), mas embedder indisponível; "
+                        f"operando em modo degradado bm25_only ({degraded_reason})."
+                    )
+                else:
+                    mode = "unavailable"
+                    status_val = "not_indexed"
+                    detail = f"Busca vetorial indisponível ({degraded_reason}) e corpus BM25 ausente."
         elif corpus_count > 0:
-            mode = "bm25_corpus"
+            mode = "bm25_only"
             status_val = "not_indexed"
+            degraded_reason = "Índice ChromaDB ausente ou vazio."
             detail = (
                 f"ChromaDB não indexado; corpus versionado disponível ({corpus_count} chunks) "
-                "em modo de busca lexical BM25."
+                "em modo degradado bm25_only."
             )
         else:
             mode = "unavailable"
             status_val = "not_indexed"
+            degraded_reason = "Índice ChromaDB e corpus BM25 indisponíveis."
             detail = "Base de conhecimento ainda não indexada."
 
         return {
@@ -241,6 +285,8 @@ class HybridRetriever:
             "retrieval_mode": mode,
             "metadata_schema": metadata_schema,
             "embedder": embedder_name,
+            "embedder_loaded": embedder_loaded,
+            "degraded_reason": degraded_reason,
         }
 
     def retrieve(
@@ -299,9 +345,13 @@ class HybridRetriever:
         # 2. Busca vetorial no ChromaDB (com filtro nativo por `scope` quando aplicável)
         if use_vector:
             col = self._get_chroma_collection()
-            if col is not None:
-                emb = self._encode_for_chroma(query)
-                if emb is not None:
+            if col is None:
+                self._warn_degradation_once("Índice ChromaDB ausente ou indisponível.", mode)
+            else:
+                emb, emb_err = self._encode_for_chroma(query)
+                if emb is None:
+                    self._warn_degradation_once(emb_err or "Embedder vetorial indisponível.", mode)
+                else:
                     try:
                         n_candidates = top_k if mode == "vector" else max(top_k * 4, 12)
                         query_kwargs: dict[str, Any] = {
@@ -330,7 +380,7 @@ class HybridRetriever:
                             rrf_scores[cid_str] = rrf_scores.get(cid_str, 0.0) + 1.0 / (RRF_K + rank)
                             rank += 1
                     except Exception as exc:  # noqa: BLE001 - fallback seguro para BM25 no modo híbrido
-                        logger.warning("Falha na consulta ao ChromaDB (%s).", exc)
+                        self._warn_degradation_once(f"Falha na consulta ao ChromaDB: {exc}", mode)
 
         if not rrf_scores:
             return []

@@ -85,9 +85,11 @@ class KnowledgeStatusResponse(BaseModel):
     detail: str
     chroma_chunks: int = 0
     corpus_chunks: int = 0
-    retrieval_mode: Literal["hybrid_chroma_bm25", "bm25_corpus", "unavailable"]
+    retrieval_mode: Literal["hybrid_chroma_bm25", "bm25_only", "bm25_corpus", "unavailable"]
     metadata_schema: str | None = None
     embedder: str | None = None
+    embedder_loaded: bool = False
+    degraded_reason: str | None = None
 
 
 class RecommendationResponse(GroundedRecommendation):

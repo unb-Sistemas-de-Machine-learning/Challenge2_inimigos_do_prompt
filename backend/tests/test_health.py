@@ -18,4 +18,6 @@ def test_knowledge_status() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] in {"indexed", "not_indexed"}
-    assert body["retrieval_mode"] in {"hybrid_chroma_bm25", "bm25_corpus", "unavailable"}
+    assert body["retrieval_mode"] in {"hybrid_chroma_bm25", "bm25_only", "unavailable"}
+    assert isinstance(body["embedder_loaded"], bool)
+    assert "degraded_reason" in body

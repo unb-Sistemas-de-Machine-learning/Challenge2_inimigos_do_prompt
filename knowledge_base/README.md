@@ -84,6 +84,7 @@ uv run --project backend --extra dev pytest backend/tests knowledge_base/tests e
 - **Metadados de cada chunk (alinhados ao `SPEC.md` §6.5 + rastreabilidade/escopo `spec-6.5-v2`):** `document_id`, `title`, `source`, `section`, `scope` (`general`, `checkout`, `telemarketing`), `page`, `url`, `document_type`, `version`, `license`, `chunk`. Ver `docs/adr/0002-contrato-metadados-indice-e-secoes.md`.
 - **Manifesto:** `knowledge_base/processed/manifest.json` registra SHA-256 de cada fonte, versão, licença, nº de páginas/chunks e parâmetros de indexação com caminhos relativos.
 - **Consistência de embedder:** a consulta deve usar o mesmo embedder registrado no `manifest.json` (`knowledge_base.query` faz isso automaticamente). Trocar o embedder exige rodar novamente `knowledge_base.bootstrap` ou `knowledge_base.ingest --force`.
+- **Deploy e degradação explícita para `bm25_only`:** para operar em modo híbrido completo (`hybrid_chroma_bm25`) no backend, o ambiente de deploy precisa instalar o extra `--extra rag` (`sentence-transformers`) além do índice em `backend/data/chroma`. Sem `--extra rag` (ou com o ChromaDB/embedder indisponível), o `HybridRetriever` degrada explicitamente para `bm25_only` sobre `knowledge_base/corpus/chunks.jsonl`, emite um log em nível `WARNING` na primeira degradação e reporta `retrieval_mode: "bm25_only"`, `embedder_loaded: false` e `degraded_reason` em `GET /api/v1/knowledge/status`.
 
 ## Limitações conhecidas
 

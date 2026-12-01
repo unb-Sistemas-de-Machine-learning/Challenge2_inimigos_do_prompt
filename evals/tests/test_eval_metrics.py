@@ -4,11 +4,13 @@ import shutil
 import pytest
 
 from evals.eval_metrics import (
+    CLASSES_POSTURA,
     DEFAULT_POSTURA_DATASET,
     agregar_metricas_postura,
     avaliar_postura,
     avaliar_resultados_rag,
     calcular_metricas_binarias,
+    imprimir_relatorio_postura,
     main,
 )
 from knowledge_base.cards import DEFAULT_CARDS_DIR
@@ -45,6 +47,46 @@ def test_agregar_metricas_postura_por_classe_e_binario():
     assert [x["id"] for x in m["falsos_negativos"]] == ["c2"]
 
 
+def test_macro_ignora_classe_vazia_sem_predicoes_e_sinaliza_suporte_zero(capsys):
+    # Apenas 2 classes presentes (n=1 cada), perfeitamente acertadas; demais 4 classes com n=0 e fp=0.
+    resultados = [
+        {"id": "c1", "rotulo_esperado": "FORWARD_HEAD", "alerts_triggered": ["FORWARD_HEAD"], "total_frames": 10, "low_confidence_frames": 0, "elapsed_ms": 1.0},
+        {"id": "c2", "rotulo_esperado": "ELEVATED_SHOULDERS", "alerts_triggered": ["ELEVATED_SHOULDERS"], "total_frames": 10, "low_confidence_frames": 0, "elapsed_ms": 1.0},
+        {"id": "c3", "rotulo_esperado": "postura_adequada", "alerts_triggered": [], "total_frames": 10, "low_confidence_frames": 0, "elapsed_ms": 1.0},
+    ]
+    m = agregar_metricas_postura(resultados, classes=CLASSES_POSTURA)
+    assert m["por_classe"]["FORWARD_HEAD"]["n"] == 1
+    assert m["por_classe"]["ELEVATED_SHOULDERS"]["n"] == 1
+    assert m["por_classe"]["TRUNK_ROTATION"]["n"] == 0
+    assert m["classes_avaliadas_macro"] == ["FORWARD_HEAD", "ELEVATED_SHOULDERS"]
+    assert set(m["classes_sem_suporte"]) == {"TOO_CLOSE", "SHOULDER_TILT", "HEAD_TILT", "TRUNK_ROTATION"}
+    # Sem distorcao artificial pelas 4 classes vazias: macro deve ser 1.0 (e nao 2/6 = 0.3333)
+    assert m["macro"]["precision"] == 1.0
+    assert m["macro"]["recall"] == 1.0
+    assert m["macro"]["f1"] == 1.0
+
+    # Se houver falso positivo em uma classe sem suporte (n=0, fp=1), ela entra na media macro e penaliza
+    resultados_com_fp = resultados + [
+        {"id": "c4", "rotulo_esperado": "postura_adequada", "alerts_triggered": ["TRUNK_ROTATION"], "total_frames": 10, "low_confidence_frames": 0, "elapsed_ms": 1.0},
+    ]
+    m_fp = agregar_metricas_postura(resultados_com_fp, classes=CLASSES_POSTURA)
+    assert "TRUNK_ROTATION" in m_fp["classes_sem_suporte"]
+    assert "TRUNK_ROTATION" in m_fp["classes_avaliadas_macro"]
+    assert m_fp["macro"]["f1"] == round(2 / 3, 4)
+
+    imprimir_relatorio_postura({
+        "aviso_escopo": "BASELINE SINTETICO CONTROLADO",
+        "engine_path": "frontend/src/posture-engine/postureEngine.ts",
+        "engine_version": "1.1.0-post-mvp",
+        "dataset_tipo": "teste_unitario",
+        "dataset_versao": "1",
+        "metricas": m,
+    })
+    out = capsys.readouterr().out
+    assert "AVISO: Classes sem suporte no dataset (n=0):" in out
+    assert "TRUNK_ROTATION" in out
+
+
 def test_avaliar_postura_executa_motor_ts_real_via_node():
     if shutil.which("node") is None:
         pytest.skip("Node.js nao disponivel no ambiente")
@@ -52,13 +94,19 @@ def test_avaliar_postura_executa_motor_ts_real_via_node():
     assert rel["engine_path"].endswith("frontend/src/posture-engine/postureEngine.ts")
     assert "BASELINE SINTETICO" in rel["aviso_escopo"]
     m = rel["metricas"]
-    assert m["total_cenarios"] == 22
-    # Nenhum cenario negativo (postura adequada, momentaneo < 4s, baixa confianca) deve disparar falso alerta
+    assert m["total_cenarios"] == 30
+    assert m["n_total_positivos"] == 18
+    assert m["n_total_negativos"] == 12
+    assert m["classes_sem_suporte"] == []
+    assert len(m["classes_avaliadas_macro"]) == 6
+    # Nenhum cenario negativo (postura adequada, afastamento linear, momentaneo < 4s, baixa confianca) deve disparar falso alerta
     assert m["binario_alerta"]["fp"] == 0
     assert m["binario_alerta"]["fpr"] == 0.0
     assert m["taxa_frames_baixa_confianca"] > 0.0
-    for cls in ("FORWARD_HEAD", "TOO_CLOSE", "SHOULDER_TILT", "HEAD_TILT"):
+    for cls in CLASSES_POSTURA:
+        assert m["por_classe"][cls]["n"] > 0
         assert m["por_classe"][cls]["tp"] >= 2
+        assert m["por_classe"][cls]["fp"] == 0
 
 
 def test_avaliar_resultados_rag_detecta_vazamento_de_anexo_e_calcula_metricas():

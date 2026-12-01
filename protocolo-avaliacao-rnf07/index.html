@@ -758,6 +758,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#24-resultados-do-baseline-sintetico-controlado-n-30" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4. Resultados do baseline sintético controlado (n = 30)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1188,6 +1199,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#24-resultados-do-baseline-sintetico-controlado-n-30" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4. Resultados do baseline sintético controlado (n = 30)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1341,20 +1363,23 @@
 <h2 id="2-parte-a-avaliacao-de-desvios-posturais">2. Parte A — Avaliação de desvios posturais<a class="headerlink" href="#2-parte-a-avaliacao-de-desvios-posturais" title="Permanent link">&para;</a></h2>
 <h3 id="21-escopo-limiares-atuais-e-formato-do-dataset">2.1. Escopo, limiares atuais e formato do dataset<a class="headerlink" href="#21-escopo-limiares-atuais-e-formato-do-dataset" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Arquivo:</strong> <code>evals/datasets/postura_cenarios.json</code> (somente coordenadas numéricas compatíveis com <code>frontend/src/types/coleta.ts</code>: <code>t_ms</code> e <code>pose</code> com 13 pontos <code>{ x, y, z, visibilidade }</code>).</li>
-<li><strong>Classes positivas avaliadas pelo motor geométrico (<code>BASE_THRESHOLDS</code> em <code>frontend/src/posture-engine/postureEngine.ts</code>):</strong></li>
-<li><code>FORWARD_HEAD</code>: <code>thresholdOn = 18.0%</code> (<code>hysteresisRatio = 0.78</code>)</li>
-<li><code>TOO_CLOSE</code>: <code>thresholdOn = 18.0%</code> (<code>hysteresisRatio = 0.78</code>)</li>
+<li><strong>Arquivo:</strong> <code>evals/datasets/postura_cenarios.json</code> (versão <code>3</code>, <code>30</code> cenários sintéticos controlados — somente coordenadas numéricas compatíveis com <code>frontend/src/types/coleta.ts</code>: <code>t_ms</code> e <code>pose</code> com 13 pontos <code>{ x, y, z, visibilidade }</code>).</li>
+<li><strong>Classes positivas avaliadas pelo motor geométrico (<code>BASE_THRESHOLDS</code> em <code>frontend/src/posture-engine/postureEngine.ts</code>, <code>v1.1.0-post-mvp</code>, perfil padrão <code>notebook</code>):</strong></li>
+<li><code>FORWARD_HEAD</code>: <code>thresholdOn = 18.0%</code> (<code>18.9%</code> no perfil <code>notebook</code> com multiplicador <code>1.05</code>; <code>hysteresisRatio = 0.78</code>)</li>
+<li><code>TOO_CLOSE</code>: <code>thresholdOn = 18.0%</code> via ponderação <code>60%</code> distância interocular + <code>40%</code> largura dos ombros (<code>hysteresisRatio = 0.78</code>)</li>
 <li><code>SHOULDER_TILT</code>: <code>thresholdOn = 25.0%</code> via tangente (<code>tan(|Δângulo|) * 100</code>, equivalente a ~<code>14.04°</code>; <code>hysteresisRatio = 0.78</code>)</li>
 <li><code>HEAD_TILT</code>: <code>thresholdOn = 14.0°</code> (<code>hysteresisRatio = 0.78</code>)</li>
-<li><strong>Classes negativas:</strong> <code>postura_adequada</code>, <code>movimento_momentaneo</code> (desvio &lt; <code>4000 ms</code>, testa RN03) e <code>baixa_confianca</code> (visibilidade abaixo de <code>0.40</code> ou enquadramento insuficiente, testa RN04/RN05).</li>
-<li><strong><code>BREAK_NEEDED</code>:</strong> por ser disparado por temporizador de sessão no frontend (e não por landmarks geométricos), não integra a matriz geométrica da Parte A e é avaliado na Parte B (recuperação OMS 2020 + mapeamento de cartão).</li>
+<li><code>ELEVATED_SHOULDERS</code>: <code>thresholdOn = 14.0%</code> (elevação normalizada da linha média dos ombros sem queda equivalente do nariz, com desconto para evitar falso positivo cruzado em <code>FORWARD_HEAD</code>; <code>hysteresisRatio = 0.78</code>)</li>
+<li><code>TRUNK_ROTATION</code>: <code>thresholdOn = 22.0%</code> (<code>23.1%</code> no perfil <code>notebook</code> com multiplicador <code>1.05</code>; <code>70%</code> assimetria de profundidade Z + <code>30%</code> estreitamento projetivo 2D compensado pela distância interocular; <code>hysteresisRatio = 0.78</code>)</li>
+<li><strong>Classes negativas:</strong> <code>postura_adequada</code> (incluindo afastamento linear da câmera sem rotação axial), <code>movimento_momentaneo</code> (desvio &lt; <code>4000 ms</code>, testa RN03) e <code>baixa_confianca</code> (visibilidade abaixo de <code>0.40</code> ou enquadramento insuficiente, testa RN04/RN05).</li>
+<li><strong><code>BREAK_NEEDED</code> e <code>PROLONGED_ABSENCE</code>:</strong> <code>BREAK_NEEDED</code> é disparado por temporizador de sessão no frontend (avaliado na Parte B via OMS 2020 e cobertura de cartões); <code>PROLONGED_ABSENCE</code> é avaliado por ausência de landmarks acima de <code>60 s</code> na suíte unitária do motor (<code>postureEngine.test.ts</code>) e em <code>evals/posture_heuristics_eval.py</code>.</li>
 </ul>
 <h3 id="22-execucao-sem-duplicacao-de-regras">2.2. Execução sem duplicação de regras<a class="headerlink" href="#22-execucao-sem-duplicacao-de-regras" title="Permanent link">&para;</a></h3>
 <p>O adaptador <code>evals/run_posture_engine.mjs</code> importa diretamente <code>frontend/src/posture-engine/postureEngine.ts</code> (via type-stripping nativo do Node v24+), converte <code>visibilidade</code> (<code>frontend/src/types/coleta.ts</code>) para <code>visibility</code> (MediaPipe/<code>postureEngine.ts</code>), executa <code>CalibrationCollector</code> e <code>PostureComparator</code> com timestamps determinísticos e lê <code>measuredValues</code> e <code>activeAlerts</code> para devolver o resultado em JSON a <code>evals/eval_metrics.py</code>. O mesmo formato aceita futuras gravações reais <code>.jsonl</code> convertidas para a estrutura de cenários.</p>
 <h3 id="23-formulas-das-metricas-rnf07">2.3. Fórmulas das métricas (RNF07)<a class="headerlink" href="#23-formulas-das-metricas-rnf07" title="Permanent link">&para;</a></h3>
-<p>Para cada classe <code>c</code> em <code>{FORWARD_HEAD, TOO_CLOSE, SHOULDER_TILT, HEAD_TILT}</code> (e também para a visão binária global "qualquer alerta emitido" vs. "cenário sem desvio"):</p>
+<p>Para cada classe <code>c</code> em <code>{FORWARD_HEAD, TOO_CLOSE, SHOULDER_TILT, HEAD_TILT, ELEVATED_SHOULDERS, TRUNK_ROTATION}</code> (e também para a visão binária global "qualquer alerta emitido" vs. "cenário sem desvio"):</p>
 <ul>
+<li><code>n</code> (suporte): quantidade de cenários rotulados como <code>c</code> (<code>TP + FN</code>).</li>
 <li><code>TP</code>: cenário rotulado como <code>c</code> em que o motor disparou alerta para <code>c</code>.</li>
 <li><code>FP</code>: cenário não rotulado como <code>c</code> em que o motor disparou alerta para <code>c</code>.</li>
 <li><code>FN</code>: cenário rotulado como <code>c</code> em que o motor não disparou alerta para <code>c</code>.</li>
@@ -1367,7 +1392,142 @@
 <li><code>F1 = 2 * Precision * Recall / (Precision + Recall)</code></li>
 <li><code>FPR = FP / (FP + TN)</code></li>
 </ul>
-<p>O relatório apresenta métricas <strong>por classe</strong>, <strong>média macro</strong>, <strong>média micro</strong>, <strong>binário de alerta</strong>, <strong>taxa de quadros <code>LOW_CONFIDENCE</code></strong> e <strong>latência média por cenário</strong> (ressalvando que mede apenas o motor geométrico em Node.js, sem MediaPipe).</p>
+<p>O relatório apresenta métricas <strong>por classe</strong> (com <code>n</code> explícito), <strong>média macro</strong> (calculada apenas sobre classes com suporte <code>n &gt; 0</code> ou predições <code>FP &gt; 0</code>, evitando distorção artificial por classes vazias e sinalizando explicitamente caso alguma classe tenha <code>n = 0</code>), <strong>média micro</strong>, <strong>binário de alerta</strong>, <strong>taxa de quadros <code>LOW_CONFIDENCE</code></strong> e <strong>latência média por cenário</strong> (ressalvando que mede apenas o motor geométrico em Node.js, sem MediaPipe).</p>
+<h3 id="24-resultados-do-baseline-sintetico-controlado-n-30">2.4. Resultados do baseline sintético controlado (<code>n = 30</code>)<a class="headerlink" href="#24-resultados-do-baseline-sintetico-controlado-n-30" title="Permanent link">&para;</a></h3>
+<p>Medição executada sobre <code>evals/datasets/postura_cenarios.json</code> (v3: <strong>18 cenários positivos</strong> com <code>n = 3</code> em cada uma das 6 classes geométricas + <strong>12 cenários negativos</strong>, sendo 5 de postura adequada/afastamento linear, 5 movimentos momentâneos <code>&lt; 4000 ms</code> e 2 de baixa confiança) usando <code>frontend/src/posture-engine/postureEngine.ts</code> (<code>v1.1.0-post-mvp</code>):</p>
+<blockquote>
+<p><strong>Aviso de escopo:</strong> estes números representam um <strong>baseline sintético controlado de regressão do motor</strong> (landmarks numéricos gerados para validar limiares, persistência temporal RN03, ausência de falso positivo cruzado entre <code>ELEVATED_SHOULDERS</code>/<code>FORWARD_HEAD</code> e distinção entre <code>TRUNK_ROTATION</code> e afastamento linear). Eles <strong>não representam</strong> desempenho em vídeo real com voluntários. Os 2 falsos negativos (<code>tc_sutil_borda</code> e <code>ht_sutil_borda</code>) são casos intencionais de borda logo abaixo do limiar (<code>+16.5%</code> vs. <code>18%</code> e <code>13.0°</code> vs. <code>14°</code>).</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Classe</th>
+<th style="text-align: center;"><code>n</code></th>
+<th style="text-align: center;">TP</th>
+<th style="text-align: center;">FP</th>
+<th style="text-align: center;">FN</th>
+<th style="text-align: center;">TN</th>
+<th style="text-align: center;">Precision</th>
+<th style="text-align: center;">Recall</th>
+<th style="text-align: center;">F1</th>
+<th style="text-align: center;">FPR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>FORWARD_HEAD</code></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">27</td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>TOO_CLOSE</code></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">27</td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.6667</code></td>
+<td style="text-align: center;"><code>0.8000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SHOULDER_TILT</code></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">27</td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>HEAD_TILT</code></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">27</td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.6667</code></td>
+<td style="text-align: center;"><code>0.8000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ELEVATED_SHOULDERS</code></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">27</td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>TRUNK_ROTATION</code></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">27</td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code></td>
+<td style="text-align: center;"><code>0.0000</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MACRO (6/6 classes)</strong></td>
+<td style="text-align: center;">-</td>
+<td style="text-align: center;">-</td>
+<td style="text-align: center;">-</td>
+<td style="text-align: center;">-</td>
+<td style="text-align: center;">-</td>
+<td style="text-align: center;"><strong><code>1.0000</code></strong></td>
+<td style="text-align: center;"><strong><code>0.8889</code></strong></td>
+<td style="text-align: center;"><strong><code>0.9333</code></strong></td>
+<td style="text-align: center;"><strong><code>0.0000</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MICRO</strong></td>
+<td style="text-align: center;">18</td>
+<td style="text-align: center;">16</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">162</td>
+<td style="text-align: center;"><strong><code>1.0000</code></strong></td>
+<td style="text-align: center;"><strong><code>0.8889</code></strong></td>
+<td style="text-align: center;"><strong><code>0.9412</code></strong></td>
+<td style="text-align: center;"><strong><code>0.0000</code></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>BINÁRIO ALERTA</strong></td>
+<td style="text-align: center;">18</td>
+<td style="text-align: center;">16</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">12</td>
+<td style="text-align: center;"><strong><code>1.0000</code></strong></td>
+<td style="text-align: center;"><strong><code>0.8889</code></strong></td>
+<td style="text-align: center;"><strong><code>0.9412</code></strong></td>
+<td style="text-align: center;"><strong><code>0.0000</code></strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Taxa de quadros <code>LOW_CONFIDENCE</code>:</strong> <code>6.67%</code> (correspondente aos 2 cenários negativos de baixa confiança).</li>
+<li><strong>Latência média por cenário (motor puro em Node.js, sem MediaPipe):</strong> <code>~1.7 ms</code>.</li>
+</ul>
 <hr />
 <h2 id="3-parte-b-avaliacao-de-recomendacoes-e-recuperacao-rag">3. Parte B — Avaliação de recomendações e recuperação RAG<a class="headerlink" href="#3-parte-b-avaliacao-de-recomendacoes-e-recuperacao-rag" title="Permanent link">&para;</a></h2>
 <h3 id="31-formato-do-dataset">3.1. Formato do dataset<a class="headerlink" href="#31-formato-do-dataset" title="Permanent link">&para;</a></h3>

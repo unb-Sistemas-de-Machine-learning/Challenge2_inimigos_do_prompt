@@ -1,16 +1,35 @@
 """Aplicação FastAPI principal do ErgoAI."""
 
+from __future__ import annotations
+
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import router as v1_router
+from app.api import routes
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Inicializa o retriever híbrido e o pipeline RAG no ciclo de vida da API."""
+    retriever = routes._get_knowledge_retriever()
+    application.state.retriever = retriever
+    application.state.rag_pipeline = routes.build_rag_pipeline(retriever)
+    try:
+        yield
+    finally:
+        application.state.retriever = None
+        application.state.rag_pipeline = None
+
 
 app = FastAPI(
     title="ErgoAI API",
     version="0.1.0",
     description="API de RAG, recomendações ergonômicas e análise de setup do ErgoAI.",
+    lifespan=lifespan,
 )
 
 allowed_origins = os.getenv(
@@ -25,7 +44,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(v1_router)
+app.include_router(routes.router)
 
 
 @app.get("/health", tags=["health"])

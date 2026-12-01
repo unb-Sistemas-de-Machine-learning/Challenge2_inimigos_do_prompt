@@ -10,6 +10,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import routes
+from app.api.audit_routes import router as audit_router
+from app.observability.middleware import ObservabilityMiddleware
 
 
 @asynccontextmanager
@@ -44,7 +46,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_middleware(ObservabilityMiddleware)
 app.include_router(routes.router)
+app.include_router(audit_router)
 
 
 @app.get("/health", tags=["health"])

@@ -35,7 +35,14 @@ DEFAULT_RAG_DATASET = EVALS_DIR / "datasets" / "rag_perguntas.yaml"
 DEFAULT_RUNNER = EVALS_DIR / "run_posture_engine.mjs"
 
 MODOS_RAG = ("vector", "vector_filtered", "bm25_filtered", "hybrid_filtered")
-CLASSES_POSTURA = ("FORWARD_HEAD", "TOO_CLOSE", "SHOULDER_TILT", "HEAD_TILT")
+CLASSES_POSTURA = (
+    "FORWARD_HEAD",
+    "TOO_CLOSE",
+    "SHOULDER_TILT",
+    "HEAD_TILT",
+    "ELEVATED_SHOULDERS",
+    "TRUNK_ROTATION",
+)
 
 
 def calcular_metricas_binarias(tp, fp, fn, tn):
@@ -74,18 +81,24 @@ def agregar_metricas_postura(resultados, classes=CLASSES_POSTURA):
                 fn += 1
             else:
                 tn += 1
-        por_classe[cls] = calcular_metricas_binarias(tp, fp, fn, tn)
+        metricas_cls = calcular_metricas_binarias(tp, fp, fn, tn)
+        metricas_cls["n"] = tp + fn
+        por_classe[cls] = metricas_cls
         tot_tp += tp
         tot_fp += fp
         tot_fn += fn
         tot_tn += tn
 
-    n_cls = len(classes)
+    classes_sem_suporte = [c for c in classes if por_classe[c]["n"] == 0]
+    classes_avaliadas_macro = [c for c in classes if por_classe[c]["n"] > 0 or por_classe[c]["fp"] > 0]
+    n_macro = len(classes_avaliadas_macro)
     macro = {
-        m: round(sum(por_classe[c][m] for c in classes) / n_cls, 4) if n_cls else 0.0
+        m: round(sum(por_classe[c][m] for c in classes_avaliadas_macro) / n_macro, 4) if n_macro else 0.0
         for m in ("precision", "recall", "f1", "fpr")
     }
     micro = calcular_metricas_binarias(tot_tp, tot_fp, tot_fn, tot_tn)
+    n_total_positivos = sum(por_classe[c]["n"] for c in classes)
+    n_total_negativos = len(resultados) - n_total_positivos
 
     bin_tp = bin_fp = bin_fn = bin_tn = 0
     falsos_positivos_detalhes = []
@@ -110,7 +123,11 @@ def agregar_metricas_postura(resultados, classes=CLASSES_POSTURA):
 
     return {
         "total_cenarios": len(resultados),
+        "n_total_positivos": n_total_positivos,
+        "n_total_negativos": n_total_negativos,
         "por_classe": por_classe,
+        "classes_avaliadas_macro": classes_avaliadas_macro,
+        "classes_sem_suporte": classes_sem_suporte,
         "macro": macro,
         "micro": micro,
         "binario_alerta": calcular_metricas_binarias(bin_tp, bin_fp, bin_fn, bin_tn),
@@ -139,7 +156,7 @@ def avaliar_postura(dataset_path=DEFAULT_POSTURA_DATASET, runner_path=DEFAULT_RU
     metricas = agregar_metricas_postura(bruto["resultados"], tuple(bruto["classes_avaliadas"]))
     return {
         "aviso_escopo": (
-            "BASELINE SINTETICO DE REGRESSAO DO MOTOR (landmarks numericos sem midia; "
+            "BASELINE SINTETICO CONTROLADO DE REGRESSAO DO MOTOR (landmarks numericos sem midia; "
             "nao substitui a coleta real com voluntarios prevista em SPEC.md §13.1 e "
             "docs/protocolo-coleta-landmarks.md)."
         ),
@@ -453,25 +470,35 @@ def imprimir_comparacao_modos_rag(comp):
 
 def imprimir_relatorio_postura(rel):
     m = rel["metricas"]
+    n_classes_tot = len(m["por_classe"])
+    n_classes_macro = len(m["classes_avaliadas_macro"])
     print("=== AVALIACAO PARTE A — DESVIOS POSTURAIS (RNF07) ===")
     print(f"AVISO: {rel['aviso_escopo']}")
-    print(f"Motor: {rel['engine_path']} (v{rel['engine_version']}) | Cenarios: {m['total_cenarios']}")
+    print(
+        f"Motor: {rel['engine_path']} (v{rel['engine_version']}) | "
+        f"Dataset: {rel['dataset_tipo']} v{rel['dataset_versao']} | "
+        f"Cenarios: {m['total_cenarios']} ({m['n_total_positivos']} positivos, {m['n_total_negativos']} negativos)"
+    )
     print("")
-    print(f"{'Classe':<16} {'TP':>3} {'FP':>3} {'FN':>3} {'TN':>3} {'Prec':>7} {'Rec':>7} {'F1':>7} {'FPR':>7}")
-    print("-" * 64)
+    print(f"{'Classe':<20} {'n':>3} {'TP':>4} {'FP':>4} {'FN':>4} {'TN':>4} {'Prec':>7} {'Rec':>7} {'F1':>7} {'FPR':>7}")
+    print("-" * 76)
     for cls, s in m["por_classe"].items():
+        marca = " (n=0)" if s["n"] == 0 else ""
         print(
-            f"{cls:<16} {s['tp']:>3} {s['fp']:>3} {s['fn']:>3} {s['tn']:>3} "
-            f"{s['precision']:>7.4f} {s['recall']:>7.4f} {s['f1']:>7.4f} {s['fpr']:>7.4f}"
+            f"{cls:<20} {s['n']:>3} {s['tp']:>4} {s['fp']:>4} {s['fn']:>4} {s['tn']:>4} "
+            f"{s['precision']:>7.4f} {s['recall']:>7.4f} {s['f1']:>7.4f} {s['fpr']:>7.4f}{marca}"
         )
-    print("-" * 64)
+    print("-" * 76)
     mac = m["macro"]
     mic = m["micro"]
     b = m["binario_alerta"]
-    print(f"{'MACRO':<16} {'-':>3} {'-':>3} {'-':>3} {'-':>3} {mac['precision']:>7.4f} {mac['recall']:>7.4f} {mac['f1']:>7.4f} {mac['fpr']:>7.4f}")
-    print(f"{'MICRO':<16} {mic['tp']:>3} {mic['fp']:>3} {mic['fn']:>3} {mic['tn']:>3} {mic['precision']:>7.4f} {mic['recall']:>7.4f} {mic['f1']:>7.4f} {mic['fpr']:>7.4f}")
-    print(f"{'BINARIO_ALERTA':<16} {b['tp']:>3} {b['fp']:>3} {b['fn']:>3} {b['tn']:>3} {b['precision']:>7.4f} {b['recall']:>7.4f} {b['f1']:>7.4f} {b['fpr']:>7.4f}")
+    macro_label = f"MACRO ({n_classes_macro}/{n_classes_tot} cls)"
+    print(f"{macro_label:<20} {'-':>3} {'-':>4} {'-':>4} {'-':>4} {'-':>4} {mac['precision']:>7.4f} {mac['recall']:>7.4f} {mac['f1']:>7.4f} {mac['fpr']:>7.4f}")
+    print(f"{'MICRO':<20} {m['n_total_positivos']:>3} {mic['tp']:>4} {mic['fp']:>4} {mic['fn']:>4} {mic['tn']:>4} {mic['precision']:>7.4f} {mic['recall']:>7.4f} {mic['f1']:>7.4f} {mic['fpr']:>7.4f}")
+    print(f"{'BINARIO_ALERTA':<20} {m['n_total_positivos']:>3} {b['tp']:>4} {b['fp']:>4} {b['fn']:>4} {b['tn']:>4} {b['precision']:>7.4f} {b['recall']:>7.4f} {b['f1']:>7.4f} {b['fpr']:>7.4f}")
     print("")
+    if m["classes_sem_suporte"]:
+        print("AVISO: Classes sem suporte no dataset (n=0):", ", ".join(m["classes_sem_suporte"]))
     print(
         f"Frames LOW_CONFIDENCE: {m['taxa_frames_baixa_confianca'] * 100:.2f}% | "
         f"Latencia media por cenario (motor puro Node.js): {m['latencia_media_cenario_ms']:.3f} ms"

@@ -5,7 +5,9 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.audit_routes import router as audit_router
 from app.api.routes import router as v1_router
+from app.observability.middleware import ObservabilityMiddleware
 
 app = FastAPI(
     title="ErgoAI API",
@@ -25,7 +27,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_middleware(ObservabilityMiddleware)
 app.include_router(v1_router)
+app.include_router(audit_router)
 
 
 @app.get("/health", tags=["health"])

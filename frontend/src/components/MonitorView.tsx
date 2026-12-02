@@ -26,6 +26,12 @@ import {
   shouldRequestRecommendation,
 } from './monitorRecommendations';
 import {
+  buildDeviationNotification,
+  getNotificationPermission,
+  shouldNotifyDeviation,
+  type NotificationPermissionState,
+} from './monitorNotifications';
+import {
   CALIBRATION_PROFILES,
   CalibrationCollector,
   POSE_INDEX,
@@ -214,6 +220,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const ratiosRef = useRef<Record<DeviationType, number> | null>(null);
   const activeEventIdRef = useRef<string | null>(null);
   const prevAlertTypeRef = useRef<KnowledgeCardType | null>(null);
+  const notificationsEnabledRef = useRef(true);
+  const lastNotifiedRef = useRef<Partial<Record<DeviationType, number>>>({});
 
   const [isPreloading, setIsPreloading] = useState(true);
   const [modelReady, setModelReady] = useState(false);
@@ -223,6 +231,9 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>('calibrar');
   const [showOverlay, setShowOverlay] = useState(true);
   const [ragAlertsEnabled, setRagAlertsEnabled] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermissionState>(() => getNotificationPermission());
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [calibProgress, setCalibProgress] = useState(0);
   const [calibMessage, setCalibMessage] = useState<string | null>(null);
@@ -292,6 +303,29 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   useEffect(() => {
     showOverlayRef.current = showOverlay;
   }, [showOverlay]);
+
+  useEffect(() => {
+    notificationsEnabledRef.current = notificationsEnabled;
+  }, [notificationsEnabled]);
+
+  // Pede permissão de notificação sem bloquear o fluxo; se negada, ficam só os alertas visuais
+  const requestNotificationPermission = async () => {
+    if (getNotificationPermission() !== 'default') return;
+    try {
+      setNotificationPermission(await Notification.requestPermission());
+    } catch {
+      setNotificationPermission(getNotificationPermission());
+    }
+  };
+
+  const toggleNotifications = () => {
+    if (notificationPermission === 'default') {
+      setNotificationsEnabled(true);
+      void requestNotificationPermission();
+      return;
+    }
+    setNotificationsEnabled((v) => !v);
+  };
 
   useEffect(() => {
     try {
@@ -411,6 +445,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
   const startCamera = async () => {
     setCameraError(null);
+    // Pede antes do primeiro await: o Firefox só aceita o pedido dentro do clique do usuário
+    void requestNotificationPermission();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
@@ -564,6 +600,33 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       for (const key of activeSet) {
         if (alertSinceRef.current[key] === undefined) {
           alertSinceRef.current[key] = nowEpochMs;
+        }
+      }
+
+      // Notificação do sistema para desvio persistente com a aba oculta (RF08)
+      const topDeviation = evaluation.activeAlerts[0] ?? null;
+      if (
+        topDeviation &&
+        shouldNotifyDeviation({
+          notificationsEnabled: notificationsEnabledRef.current,
+          permission: getNotificationPermission(),
+          label: topDeviation,
+          persistedMs: nowEpochMs - (alertSinceRef.current[topDeviation] ?? nowEpochMs),
+          lastNotifiedAtMs: lastNotifiedRef.current[topDeviation],
+          pageHidden: document.hidden,
+          nowMs: nowEpochMs,
+        })
+      ) {
+        lastNotifiedRef.current[topDeviation] = nowEpochMs;
+        const { title, body, tag } = buildDeviationNotification(topDeviation);
+        try {
+          const notification = new Notification(title, { body, tag, icon: ergoLogo });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
+        } catch {
+          // Alguns navegadores só permitem notificações via Service Worker
         }
       }
 
@@ -1026,6 +1089,35 @@ export function MonitorView({ onBack }: MonitorViewProps) {
               </svg>
               <span>Alertas RAG: {ragAlertsEnabled ? 'ON' : 'OFF'}</span>
             </button>
+
+            {notificationPermission !== 'unsupported' && (
+              <button
+                type="button"
+                className={`control-btn control-btn-notify ${
+                  notificationsEnabled && notificationPermission === 'granted' ? 'active' : ''
+                }`}
+                onClick={toggleNotifications}
+                disabled={notificationPermission === 'denied'}
+                title={
+                  notificationPermission === 'denied'
+                    ? 'Notificações bloqueadas nas configurações do navegador'
+                    : 'Avisa por notificação do sistema quando a aba estiver oculta'
+                }
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="14" rx="2" ry="2" />
+                  <path d="M8 21h8" />
+                </svg>
+                <span>
+                  Notificações:{' '}
+                  {notificationPermission === 'denied'
+                    ? 'bloqueadas'
+                    : notificationsEnabled && notificationPermission === 'granted'
+                      ? 'ON'
+                      : 'OFF'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

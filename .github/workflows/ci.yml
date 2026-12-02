@@ -19,12 +19,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Instalar dependências, rodar Vitest e buildar frontend
+      - name: Instalar dependências do frontend
         working-directory: frontend
-        run: |
-          npm ci
-          npm test -- --run
-          npm run build
+        run: npm ci
+
+      - name: Executar suíte de testes unitários (Vitest)
+        working-directory: frontend
+        run: npm test
+
+      - name: Validar TypeScript e build do frontend
+        working-directory: frontend
+        run: npm run build
 
   python-tests:
     name: Backend, Knowledge Base & Evals (Pytest)

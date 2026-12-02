@@ -15,6 +15,7 @@ dist/
 build/
 .vite/
 *.tsbuildinfo
+frontend/public/mediapipe/
 
 # Environment & Secrets
 .env

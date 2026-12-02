@@ -15,7 +15,32 @@ import type {
   KnowledgeCardType,
   RecommendationResponse,
 } from '../types/contracts';
+import { ActiveBreakPanel } from './ActiveBreakPanel';
+import {
+  BREAK_SNOOZE_MINUTES,
+  DEFAULT_BREAK_INTERVAL_MINUTES,
+  formatMinutesLabel,
+  getSecondsUntilNextBreak,
+  isBreakDue,
+  type BreakDurationMinutes,
+} from './activeBreak.helpers';
 import { ErgonomicsChatPanel } from './ErgonomicsChatPanel';
+import { SessionDashboardPanel } from './SessionDashboardPanel';
+import {
+  clearSessionHistory,
+  cloneDeviationBreakdown,
+  computePostureScore,
+  createEmptyDeviationBreakdown,
+  loadSessionHistory,
+  saveSessionSummary,
+  type DeviationBreakdown,
+  type SessionFeedbackEntry,
+  type StoredSessionSummary,
+} from '../services/sessionHistory';
+import {
+  resolveMediaPipeAssets,
+  type ResolvedMediaPipeAssets,
+} from '../vision/mediapipeAssets';
 import {
   RAG_COOLDOWN_MS,
   RAG_PERSISTENCE_MS,
@@ -47,15 +72,12 @@ interface MonitorViewProps {
   onBack: () => void;
 }
 
-type SidebarTab = 'calibrar' | 'monitor' | 'setup' | 'chat';
+type SidebarTab = 'calibrar' | 'monitor' | 'setup' | 'chat' | 'dashboard';
 
-const MEDIAPIPE_WASM_URL =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
-const POSE_MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const CALIBRATION_STORAGE_KEY = 'ergoai_calibration_v1';
 const CALIBRATION_PROFILES_STORAGE_KEY = 'ergoai_calibration_profiles_v1';
 const ACTIVE_PROFILE_STORAGE_KEY = 'ergoai_active_profile_v1';
+const BREAK_INTERVAL_STORAGE_KEY = 'ergoai_break_interval_minutes_v1';
 
 const DEVIATION_MEME_IMAGES: Record<
   DeviationType,
@@ -222,6 +244,18 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const prevAlertTypeRef = useRef<KnowledgeCardType | null>(null);
   const notificationsEnabledRef = useRef(true);
   const lastNotifiedRef = useRef<Partial<Record<DeviationType, number>>>({});
+  const sessionIdRef = useRef<string>(generateEventId());
+  const sessionStartedAtRef = useRef<string | null>(null);
+  const validFramesRef = useRef(0);
+  const adequateFramesRef = useRef(0);
+  const prevActiveAlertsRef = useRef<Set<DeviationType>>(new Set());
+  const sessionDeviationsRef = useRef<DeviationBreakdown>(createEmptyDeviationBreakdown());
+  const sessionAlertsCountRef = useRef(0);
+  const sessionFeedbacksRef = useRef<SessionFeedbackEntry[]>([]);
+  const completedBreaksRef = useRef(0);
+  const currentDurationSecondsRef = useRef(0);
+  const prolongedAbsenceRef = useRef(false);
+  const showActiveBreakRef = useRef(false);
 
   const [isPreloading, setIsPreloading] = useState(true);
   const [modelReady, setModelReady] = useState(false);
@@ -299,6 +333,34 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     synced: boolean;
     toleranceFactor: number;
   } | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+  const [mediaPipeAssets, setMediaPipeAssets] = useState<ResolvedMediaPipeAssets | null>(null);
+  const [breakIntervalMinutes, setBreakIntervalMinutes] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(BREAK_INTERVAL_STORAGE_KEY));
+      return Number.isFinite(saved) && saved >= 10 && saved <= 120
+        ? saved
+        : DEFAULT_BREAK_INTERVAL_MINUTES;
+    } catch {
+      return DEFAULT_BREAK_INTERVAL_MINUTES;
+    }
+  });
+  const [activeSeatedSeconds, setActiveSeatedSeconds] = useState(0);
+  const [breakSnoozeSeconds, setBreakSnoozeSeconds] = useState(0);
+  const [showActiveBreak, setShowActiveBreak] = useState(false);
+  const [completedBreaks, setCompletedBreaks] = useState(0);
+  const [currentDurationSeconds, setCurrentDurationSeconds] = useState(0);
+  const [currentPostureScore, setCurrentPostureScore] = useState(100);
+  const [currentAlertsCount, setCurrentAlertsCount] = useState(0);
+  const [currentDeviations, setCurrentDeviations] = useState<DeviationBreakdown>(() =>
+    createEmptyDeviationBreakdown(),
+  );
+  const [currentFeedbacks, setCurrentFeedbacks] = useState<SessionFeedbackEntry[]>([]);
+  const [sessionHistory, setSessionHistory] = useState<StoredSessionSummary[]>(() =>
+    loadSessionHistory(),
+  );
 
   useEffect(() => {
     showOverlayRef.current = showOverlay;
@@ -307,6 +369,92 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   useEffect(() => {
     notificationsEnabledRef.current = notificationsEnabled;
   }, [notificationsEnabled]);
+
+  useEffect(() => {
+    prolongedAbsenceRef.current = prolongedAbsence;
+  }, [prolongedAbsence]);
+
+  useEffect(() => {
+    showActiveBreakRef.current = showActiveBreak;
+  }, [showActiveBreak]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const persistCurrentSession = () => {
+    const duration = currentDurationSecondsRef.current;
+    const alerts = sessionAlertsCountRef.current;
+    const breaks = completedBreaksRef.current;
+    if (duration < 5 && alerts === 0 && breaks === 0) return;
+
+    const summary: StoredSessionSummary = {
+      id: sessionIdRef.current,
+      startedAt: sessionStartedAtRef.current ?? new Date().toISOString(),
+      endedAt: new Date().toISOString(),
+      durationSeconds: duration,
+      alertsCount: alerts,
+      completedBreaks: breaks,
+      postureScore: computePostureScore(validFramesRef.current, adequateFramesRef.current),
+      deviationsByType: cloneDeviationBreakdown(sessionDeviationsRef.current),
+      feedbacks: [...sessionFeedbacksRef.current],
+    };
+    const updated = saveSessionSummary(summary);
+    setSessionHistory(updated);
+  };
+
+  const handleChangeBreakInterval = (minutes: number) => {
+    setBreakIntervalMinutes(minutes);
+    setBreakSnoozeSeconds(0);
+    try {
+      localStorage.setItem(BREAK_INTERVAL_STORAGE_KEY, String(minutes));
+    } catch {
+      // Ignora
+    }
+  };
+
+  const handleCompleteActiveBreak = (
+    _durationMinutes: BreakDurationMinutes,
+    _elapsedSeconds: number,
+  ) => {
+    completedBreaksRef.current += 1;
+    setCompletedBreaks(completedBreaksRef.current);
+    setActiveSeatedSeconds(0);
+    setBreakSnoozeSeconds(0);
+    setShowActiveBreak(false);
+  };
+
+  const handleClearHistory = () => {
+    clearSessionHistory();
+    setSessionHistory([]);
+  };
+
+  // Cronômetro da sessão ativa e tempo contínuo sentado para lembrete de pausa ativa (RF17/RF21)
+  useEffect(() => {
+    if (!cameraActive) return;
+    if (!sessionStartedAtRef.current) {
+      sessionStartedAtRef.current = new Date().toISOString();
+    }
+    const tickId = window.setInterval(() => {
+      currentDurationSecondsRef.current += 1;
+      setCurrentDurationSeconds(currentDurationSecondsRef.current);
+      if (!prolongedAbsenceRef.current && !showActiveBreakRef.current) {
+        setActiveSeatedSeconds((prev) => prev + 1);
+      }
+      setCurrentPostureScore(
+        computePostureScore(validFramesRef.current, adequateFramesRef.current),
+      );
+      setCurrentDeviations(cloneDeviationBreakdown(sessionDeviationsRef.current));
+    }, 1000);
+    return () => window.clearInterval(tickId);
+  }, [cameraActive]);
 
   // Pede permissão de notificação sem bloquear o fluxo; se negada, ficam só os alertas visuais
   const requestNotificationPermission = async () => {
@@ -432,6 +580,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   }, [cameraActive]);
 
   const stopCamera = () => {
+    persistCurrentSession();
     if (document.pictureInPictureElement) {
       void document.exitPictureInPicture();
       setIsPiPActive(false);
@@ -486,17 +635,21 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
     async function initMediaPipe() {
       try {
-        const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+        const assets = await resolveMediaPipeAssets();
+        if (!cancelled) {
+          setMediaPipeAssets(assets);
+        }
+        const vision = await FilesetResolver.forVisionTasks(assets.wasmUrl);
         let landmarker: PoseLandmarker;
         try {
           landmarker = await PoseLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: 'GPU' },
+            baseOptions: { modelAssetPath: assets.modelUrl, delegate: 'GPU' },
             runningMode: 'VIDEO',
             numPoses: 1,
           });
         } catch {
           landmarker = await PoseLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: 'CPU' },
+            baseOptions: { modelAssetPath: assets.modelUrl, delegate: 'CPU' },
             runningMode: 'VIDEO',
             numPoses: 1,
           });
@@ -632,6 +785,30 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
       setActiveAlerts(evaluation.activeAlerts);
       setProlongedAbsence(Boolean(evaluation.prolongedAbsence));
+
+      // Contabiliza métricas por tipo de desvio para o Dashboard e Histórico (RF17/RF18)
+      if (features.valid && calibrationRef.current && !evaluation.prolongedAbsence) {
+        validFramesRef.current += 1;
+        if (evaluation.activeAlerts.length === 0) {
+          adequateFramesRef.current += 1;
+        }
+        let countChanged = false;
+        for (const deviationType of evaluation.activeAlerts) {
+          if (!prevActiveAlertsRef.current.has(deviationType)) {
+            sessionDeviationsRef.current[deviationType].count += 1;
+            sessionAlertsCountRef.current += 1;
+            countChanged = true;
+          }
+          sessionDeviationsRef.current[deviationType].totalDurationMs += 100;
+        }
+        prevActiveAlertsRef.current = new Set(evaluation.activeAlerts);
+        if (countChanged) {
+          setCurrentAlertsCount(sessionAlertsCountRef.current);
+          setCurrentDeviations(cloneDeviationBreakdown(sessionDeviationsRef.current));
+        }
+      } else {
+        prevActiveAlertsRef.current = new Set();
+      }
       if ('measuredValues' in evaluation && evaluation.measuredValues) {
         measuredRef.current = evaluation.measuredValues;
         setMeasured(evaluation.measuredValues);
@@ -809,6 +986,14 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     setToleranceFactor(updatedFactor);
     const eventId = activeEventIdRef.current ?? generateEventId();
     activeEventIdRef.current = eventId;
+    const feedbackEntry: SessionFeedbackEntry = {
+      id: generateEventId(),
+      timestamp: new Date().toISOString(),
+      type: feedbackType,
+      deviationType: primaryAlertType ?? 'FORWARD_HEAD',
+    };
+    sessionFeedbacksRef.current = [feedbackEntry, ...sessionFeedbacksRef.current].slice(0, 50);
+    setCurrentFeedbacks(sessionFeedbacksRef.current);
     try {
       await submitFeedback({ event_id: eventId, feedback_type: feedbackType });
       setFeedbackNotice({
@@ -848,6 +1033,20 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     : activeAlerts[0]
       ? KNOWLEDGE_CARDS[activeAlerts[0]]
       : null;
+
+  const secondsUntilNextBreak = getSecondsUntilNextBreak(
+    activeSeatedSeconds,
+    breakIntervalMinutes,
+    breakSnoozeSeconds,
+  );
+  const breakDue = isBreakDue(
+    activeSeatedSeconds,
+    breakIntervalMinutes,
+    breakSnoozeSeconds,
+  );
+  const offlineAssetStatus = mediaPipeAssets?.offlineReady
+    ? 'Offline Pronto (MediaPipe Local)'
+    : 'Service Worker Ativo (RNF12)';
 
   return (
     <div className="monitor-workspace">
@@ -897,6 +1096,13 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             onClick={() => setActiveTab('chat')}
           >
             4. Chat RAG
+          </button>
+          <button
+            type="button"
+            className={`monitor-seg-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
+            onClick={() => setActiveTab('dashboard')}
+          >
+            5. Dashboard
           </button>
         </div>
 
@@ -997,18 +1203,74 @@ export function MonitorView({ onBack }: MonitorViewProps) {
               <span>{modelReady ? 'MediaPipe OK' : 'Carregando IA'}</span>
               <span>{calibration ? `Calibrado (${activeProfile === 'notebook' ? 'Notebook' : 'Monitor Ext.'})` : 'Sem referência'}</span>
               <span>Tolerância {toleranceFactor.toFixed(2)}x</span>
-              <span>100% Local</span>
+              <span>
+                Próx. pausa:{' '}
+                {secondsUntilNextBreak === 0 ? 'Agora' : formatMinutesLabel(secondsUntilNextBreak)}
+              </span>
+              <span>{isOffline ? 'Modo Offline (RNF12)' : mediaPipeAssets?.offlineReady ? 'Assets Locais' : '100% Local'}</span>
             </div>
           </div>
         </aside>
 
-        {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG mantendo vídeo montado) */}
+        {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG / Dashboard mantendo vídeo montado) */}
         <section className="monitor-center-stage">
+          {breakDue && !showActiveBreak && (
+            <div className="active-break-banner" role="status">
+              <div>
+                <strong>Hora da pausa ativa!</strong>{' '}
+                <span>
+                  Você atingiu {breakIntervalMinutes} min contínuos em frente à tela (RF21).
+                </span>
+              </div>
+              <div className="active-break-banner-actions">
+                <button
+                  type="button"
+                  className="btn-ink btn-primary"
+                  onClick={() => setShowActiveBreak(true)}
+                >
+                  Iniciar Pausa (2–5 min)
+                </button>
+                <button
+                  type="button"
+                  className="btn-ink btn-white"
+                  onClick={() => setBreakSnoozeSeconds((s) => s + BREAK_SNOOZE_MINUTES * 60)}
+                >
+                  Adiar {BREAK_SNOOZE_MINUTES} min
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'chat' && <ErgonomicsChatPanel />}
+
+          {activeTab === 'dashboard' && (
+            <SessionDashboardPanel
+              cameraActive={cameraActive}
+              liveStatus={liveStatus}
+              currentDurationSeconds={currentDurationSeconds}
+              secondsUntilNextBreak={secondsUntilNextBreak}
+              breakIntervalMinutes={breakIntervalMinutes}
+              onChangeBreakInterval={handleChangeBreakInterval}
+              onOpenActiveBreak={() => setShowActiveBreak(true)}
+              currentPostureScore={currentPostureScore}
+              currentAlertsCount={currentAlertsCount}
+              currentCompletedBreaks={completedBreaks}
+              currentDeviations={currentDeviations}
+              currentFeedbacks={currentFeedbacks}
+              history={sessionHistory}
+              onClearHistory={handleClearHistory}
+              isOffline={isOffline}
+              offlineAssetStatus={offlineAssetStatus}
+            />
+          )}
 
           <div
             className={`monitor-stage-grid ${activeTab === 'calibrar' ? 'split-1x2' : ''}`}
-            style={activeTab === 'chat' ? { display: 'none' } : undefined}
+            style={
+              activeTab === 'chat' || activeTab === 'dashboard'
+                ? { display: 'none' }
+                : undefined
+            }
           >
             <div className="monitor-video-frame">
               <video ref={videoRef} autoPlay playsInline muted className="monitor-video" />
@@ -1142,6 +1404,19 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                 <rect x="11" y="11" width="9" height="7" rx="1" />
               </svg>
               <span>{isPiPActive ? 'Fechar Miniatura' : 'Miniatura (PiP)'}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`control-btn control-btn-break ${breakDue ? 'active' : ''}`}
+              onClick={() => setShowActiveBreak(true)}
+              title="Inicia cronômetro e guia visual de pausa ativa (2 a 5 minutos)"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 15" />
+              </svg>
+              <span>Pausa Ativa</span>
             </button>
           </div>
 
@@ -1393,6 +1668,14 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           )}
         </aside>
       </main>
+
+      {showActiveBreak && (
+        <ActiveBreakPanel
+          onComplete={handleCompleteActiveBreak}
+          onClose={() => setShowActiveBreak(false)}
+          completedBreaksCount={completedBreaks}
+        />
+      )}
     </div>
   );
 }

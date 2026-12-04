@@ -661,15 +661,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-politica-de-retencao-zero-ciclo-de-vida-da-foto-do-setup" class="md-nav__link">
+  <a href="#2-politica-de-retencao-zero-ciclo-de-vida-planejado-da-foto-do-setup" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Política de retenção zero (ciclo de vida da foto do setup)
+        2. Política de retenção zero (ciclo de vida planejado da foto do setup)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="2. Política de retenção zero (ciclo de vida da foto do setup)">
+    <nav class="md-nav" aria-label="2. Política de retenção zero (ciclo de vida planejado da foto do setup)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1178,15 +1178,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#2-politica-de-retencao-zero-ciclo-de-vida-da-foto-do-setup" class="md-nav__link">
+  <a href="#2-politica-de-retencao-zero-ciclo-de-vida-planejado-da-foto-do-setup" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Política de retenção zero (ciclo de vida da foto do setup)
+        2. Política de retenção zero (ciclo de vida planejado da foto do setup)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="2. Política de retenção zero (ciclo de vida da foto do setup)">
+    <nav class="md-nav" aria-label="2. Política de retenção zero (ciclo de vida planejado da foto do setup)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1338,11 +1338,14 @@
 
 <h1 id="politica-de-privacidade-retencao-zero-e-protecao-na-foto-do-setup">Política de Privacidade, Retenção Zero e Proteção na Foto do Setup<a class="headerlink" href="#politica-de-privacidade-retencao-zero-e-protecao-na-foto-do-setup" title="Permanent link">&para;</a></h1>
 <p><strong>Escopo:</strong> Frente 3 — Visão Computacional &amp; Análise Multimodal (Issue #5)<br />
-<strong>Requisitos relacionados:</strong> RF15, RF16, RNF02, RNF03, RNF09, RNF14 e <a href="../SPEC.md">SPEC.md</a> (§9.2, §10, §13.4 e §14)<br />
-<strong>Status:</strong> Especificação técnica e operacional (controles obrigatórios antes de habilitar <code>POST /api/v1/setup/analyze</code>)</p>
+<strong>Requisitos relacionados:</strong> RF15, RF16, RNF02, RNF03, RNF09, RNF14 e <code>SPEC.md</code> (§9.2, §10, §13.4 e §14)<br />
+<strong>Status:</strong> Especificação técnica e operacional de <strong>funcionalidade planejada</strong> (controles obrigatórios antes de habilitar <code>POST /api/v1/setup/analyze</code>)</p>
+<blockquote>
+<p><strong>Aviso de funcionalidade planejada:</strong> esta política documenta os requisitos de privacidade e retenção zero para uma funcionalidade que <strong>ainda não está habilitada na aplicação atual</strong>. Hoje, o endpoint <code>POST /api/v1/setup/analyze</code> retorna <code>501 Not Implemented</code> e não existe fluxo de upload de foto no frontend; portanto, <strong>nenhuma imagem de setup é coletada, enviada ou processada</strong> pela aplicação no estado atual do repositório.</p>
+</blockquote>
 <hr />
 <h2 id="1-escopo-requisitos-e-limites">1. Escopo, requisitos e limites<a class="headerlink" href="#1-escopo-requisitos-e-limites" title="Permanent link">&para;</a></h2>
-<p>Este documento define as regras de privacidade para o fluxo opcional de análise ergonômica por imagem do ambiente de trabalho (<code>POST /api/v1/setup/analyze</code>, descrito em <a href="../SPEC.md">SPEC.md</a> §10 e <a href="../especificacao-requisitos/">Especificação de Requisitos</a>).</p>
+<p>Este documento define as regras de privacidade para o fluxo opcional de análise ergonômica por imagem do ambiente de trabalho (<code>POST /api/v1/setup/analyze</code>, descrito em <code>SPEC.md</code> §10 e <a href="../especificacao-requisitos/">Especificação de Requisitos</a>).</p>
 <h3 id="separacao-entre-fluxos-de-imagem">Separação entre fluxos de imagem<a class="headerlink" href="#separacao-entre-fluxos-de-imagem" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -1369,21 +1372,21 @@
 </tbody>
 </table>
 <h3 id="aviso-sobre-conformidade-legal-specmd-14">Aviso sobre conformidade legal (SPEC.md §14)<a class="headerlink" href="#aviso-sobre-conformidade-legal-specmd-14" title="Permanent link">&para;</a></h3>
-<p>As regras aqui definidas estabelecem controles técnicos de minimização de dados, segurança e retenção zero. Conforme o <a href="../SPEC.md">SPEC.md</a> §14, a adoção desses controles técnicos e do armazenamento local <strong>não equivale, por si só, a uma declaração de conformidade jurídica completa com a LGPD</strong>. Antes de qualquer exposição pública ou uso fora do ambiente acadêmico, a equipe deve revisar dependências, termos de provedores externos e eventuais requisitos legais aplicáveis.</p>
+<p>As regras aqui definidas estabelecem controles técnicos de minimização de dados, segurança e retenção zero. Conforme o <code>SPEC.md</code> §14, a adoção desses controles técnicos e do armazenamento local <strong>não equivale, por si só, a uma declaração de conformidade jurídica completa com a LGPD</strong>. Antes de qualquer exposição pública ou uso fora do ambiente acadêmico, a equipe deve revisar dependências, termos de provedores externos e eventuais requisitos legais aplicáveis.</p>
 <hr />
-<h2 id="2-politica-de-retencao-zero-ciclo-de-vida-da-foto-do-setup">2. Política de retenção zero (ciclo de vida da foto do setup)<a class="headerlink" href="#2-politica-de-retencao-zero-ciclo-de-vida-da-foto-do-setup" title="Permanent link">&para;</a></h2>
-<p>Toda imagem enviada para <code>POST /api/v1/setup/analyze</code> segue o ciclo abaixo, sem persistência em nenhuma etapa:</p>
+<h2 id="2-politica-de-retencao-zero-ciclo-de-vida-planejado-da-foto-do-setup">2. Política de retenção zero (ciclo de vida planejado da foto do setup)<a class="headerlink" href="#2-politica-de-retencao-zero-ciclo-de-vida-planejado-da-foto-do-setup" title="Permanent link">&para;</a></h2>
+<p>Quando a funcionalidade for habilitada, toda imagem enviada para <code>POST /api/v1/setup/analyze</code> deverá seguir o ciclo abaixo, sem persistência em nenhuma etapa:</p>
 <ol>
 <li><strong>Recebimento em memória:</strong> o backend recebe a imagem diretamente em memória (RAM), sem gravar arquivos temporários em disco (incluindo <code>/tmp</code>) nem utilizar diretórios de upload.</li>
 <li><strong>Validação e limpeza defensiva de metadados:</strong> antes de acionar o modelo multimodal, o backend valida o formato/tamanho aceito e remove defensivamente eventuais metadados EXIF, IPTC e XMP remanescentes (geolocalização, modelo de câmera, data/hora e identificadores do dispositivo).</li>
-<li><strong>Inferência multimodal:</strong> a imagem sanitizada é encaminhada em memória ao modelo multimodal apenas para produzir a estrutura <code>SetupAnalysis</code> (<a href="../SPEC.md">SPEC.md</a> §9.2).</li>
+<li><strong>Inferência multimodal:</strong> a imagem sanitizada é encaminhada em memória ao modelo multimodal apenas para produzir a estrutura <code>SetupAnalysis</code> (<code>SPEC.md</code> §9.2).</li>
 <li><strong>Descarte imediato pós-inferência:</strong> concluída a inferência — ou imediatamente em caso de erro, timeout, exceção ou cancelamento — o backend libera as referências ao buffer da imagem em bloco <code>try/finally</code> e retorna apenas o JSON de resultado.</li>
 </ol>
 <h3 id="proibicoes-explicitas">Proibições explícitas<a class="headerlink" href="#proibicoes-explicitas" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Armazenamento:</strong> é proibido gravar a foto original, a foto mascarada, miniaturas ou representações base64 em disco local, banco de dados, object storage, <code>localStorage</code>, <code>IndexedDB</code> ou Cache Storage do navegador.</li>
 <li><strong>Cache HTTP/proxy:</strong> respostas e requisições envolvendo a foto devem usar cabeçalhos restritivos (<code>Cache-Control: no-store</code>), e a comunicação em produção deve ocorrer exclusivamente via HTTPS (RNF03).</li>
-<li><strong>Logs e observabilidade:</strong> é proibido registrar bytes da imagem, strings base64, metadados EXIF ou nomes originais de arquivos que possam conter informações pessoais em stdout, arquivos de log ou ferramentas de observabilidade (RNF14 e <a href="../SPEC.md">SPEC.md</a> §13.4).</li>
+<li><strong>Logs e observabilidade:</strong> é proibido registrar bytes da imagem, strings base64, metadados EXIF ou nomes originais de arquivos que possam conter informações pessoais em stdout, arquivos de log ou ferramentas de observabilidade (RNF14 e <code>SPEC.md</code> §13.4).</li>
 <li><strong>Provedor multimodal:</strong> caso a inferência utilize API externa, o provedor selecionado deve oferecer política documentada de não retenção (<em>zero-data-retention</em>) e não utilização dos payloads para treinamento de modelos; caso contrário, deve-se optar por inferência local/self-hosted (ver seção 6).</li>
 </ul>
 <hr />
@@ -1408,7 +1411,7 @@
 </ol>
 <hr />
 <h2 id="4-contrato-de-saida-e-observabilidade-segura">4. Contrato de saída e observabilidade segura<a class="headerlink" href="#4-contrato-de-saida-e-observabilidade-segura" title="Permanent link">&para;</a></h2>
-<p>O resultado retornado pelo backend deve seguir estritamente o contrato <code>SetupAnalysis</code> definido em <a href="../SPEC.md">SPEC.md</a> §9.2 (<code>analysis_id</code>, <code>observations</code> com <code>category</code>, <code>description</code>, <code>confidence</code> e <code>requires_confirmation</code>, além de <code>limitations</code>), sem incluir a imagem ou referências de arquivo na resposta.</p>
+<p>O resultado retornado pelo backend deve seguir estritamente o contrato <code>SetupAnalysis</code> definido em <code>SPEC.md</code> §9.2 (<code>analysis_id</code>, <code>observations</code> com <code>category</code>, <code>description</code>, <code>confidence</code> e <code>requires_confirmation</code>, além de <code>limitations</code>), sem incluir a imagem ou referências de arquivo na resposta.</p>
 <table>
 <thead>
 <tr>
@@ -1462,7 +1465,7 @@
 </ul>
 <hr />
 <h2 id="6-pendencias-e-decisoes-em-aberto">6. Pendências e decisões em aberto<a class="headerlink" href="#6-pendencias-e-decisoes-em-aberto" title="Permanent link">&para;</a></h2>
-<p>Os pontos abaixo não estão fechados no repositório atual e devem ser decididos pela equipe antes da implementação final da funcionalidade (prioridade P3 no <a href="../SPEC.md">SPEC.md</a> §19.2):</p>
+<p>Os pontos abaixo não estão fechados no repositório atual e devem ser decididos pela equipe antes da implementação final da funcionalidade (prioridade P3 no <code>SPEC.md</code> §19.2):</p>
 <table>
 <thead>
 <tr>
@@ -1493,7 +1496,7 @@
 </tr>
 <tr>
 <td style="text-align: left;">4</td>
-<td style="text-align: left;"><strong>Ferramenta de observabilidade:</strong> fechar a escolha entre Arize Phoenix, Langfuse ou alternativa (<a href="../SPEC.md">SPEC.md</a> §13.4) e documentar a configuração que desabilita captura de payloads binários/de imagem.</td>
+<td style="text-align: left;"><strong>Ferramenta de observabilidade:</strong> fechar a escolha entre Arize Phoenix, Langfuse ou alternativa (<code>SPEC.md</code> §13.4) e documentar a configuração que desabilita captura de payloads binários/de imagem.</td>
 <td style="text-align: left;">MLOps / LLM Ops</td>
 <td style="text-align: left;">Evita vazamento acidental da foto do setup para bancos de telemetria e traces.</td>
 </tr>

@@ -1,7 +1,7 @@
 # Experimento Comparativo: LLM Puro vs. RAG (Hit Rate, MRR e Alucinação)
 
 **Escopo:** Issue #2 — Frente 1 (Base de Conhecimento + RAG + Avaliação — Roadmap Semanas 2/3)  
-**Requisitos relacionados:** RF12, RF13, RF14, RNF07, RNF08 e [SPEC.md](../SPEC.md) (§6.5, §9.3, §13.2, §13.3 — Experimento 1 e §19.5)
+**Requisitos relacionados:** RF12, RF13, RF14, RNF07, RNF08 e `SPEC.md` (§6.5, §9.3, §13.2, §13.3 — Experimento 1 e §19.5)
 
 ---
 
@@ -9,8 +9,8 @@
 
 > **Aviso de Transparência — Harness Determinístico Offline (`evaluation_mode: "offline_deterministic_harness"`):**
 > Em estrita conformidade com o `SPEC.md` §19.5 (*Proibição de Implementação Fictícia*), este experimento é rotulado explicitamente como um **benchmark determinístico offline para CI e validação de métricas**, e **não** como resultado de chamadas em tempo real a um LLM em produção (`google-genai`):
-> 1. **Corpus Curado Offline (`11 chunks`):** O índice avaliado por [`evals/rag_experiment.py`](../evals/rag_experiment.py) opera sobre os 11 excertos normativos curados em [`evals/datasets/rag_corpus_oficial.json`](../evals/datasets/rag_corpus_oficial.json) via `HybridErgonomicsRetriever` (BM25 + similaridade de n-gramas), de forma independente da ingestão completa de PDFs em `knowledge_base/`.
-> 2. **Baseline Estático de LLM Puro (`pure_llm_baseline`):** As respostas avaliadas na coluna "LLM Puro" são **fixtures estáticas representativas** armazenadas em [`evals/datasets/rag_ground_truth.json`](../evals/datasets/rag_ground_truth.json), projetadas para exercitar o detector de alucinações normativas (números fixos inventados, subitens inexistentes e citações não verificáveis).
+> 1. **Corpus Curado Offline (`11 chunks`):** O índice avaliado por `evals/rag_experiment.py` opera sobre os 11 excertos normativos curados em `evals/datasets/rag_corpus_oficial.json` via `HybridErgonomicsRetriever` (BM25 + similaridade de n-gramas), de forma independente da ingestão completa de PDFs em `knowledge_base/`.
+> 2. **Baseline Estático de LLM Puro (`pure_llm_baseline`):** As respostas avaliadas na coluna "LLM Puro" são **fixtures estáticas representativas** armazenadas em `evals/datasets/rag_ground_truth.json`, projetadas para exercitar o detector de alucinações normativas (números fixos inventados, subitens inexistentes e citações não verificáveis).
 > 3. **Sintetizador RAG Extrativo Determinístico (`synthesize_grounded_rag_response`):** As respostas na coluna "RAG Extrativo" são construídas por seleção determinística das sentenças de maior interseção lexical dentro do chunk top-1 recuperado, preenchendo `exact_quote` literalmente a partir do texto oficial.
 
 O objetivo deste harness é garantir que as funções de cálculo de **Hit Rate@$k$**, **MRR@$k$**, **Faithfulness**, **Hallucination Rate** e **verificação estrita de `exact_quote`** estejam matematicamente validadas e executáveis no CI sem depender de chaves de API externas.
@@ -19,11 +19,11 @@ O objetivo deste harness é garantir que as funções de cálculo de **Hit Rate@
 
 ## 2. Conjunto de Dados com Resposta de Referência (*Ground Truth*)
 
-- **Corpus oficial curado:** [`evals/datasets/rag_corpus_oficial.json`](../evals/datasets/rag_corpus_oficial.json) — 11 chunks estruturados segundo o contrato de metadados do `SPEC.md` §6.5 (`document_id`, `title`, `source`, `section`, `page`, `url`, `document_type`), cobrindo:
+- **Corpus oficial curado:** `evals/datasets/rag_corpus_oficial.json` — 11 chunks estruturados segundo o contrato de metadados do `SPEC.md` §6.5 (`document_id`, `title`, `source`, `section`, `page`, `url`, `document_type`), cobrindo:
   - **NR-17 Corpo Principal:** `17.3 Avaliação das situações de trabalho (AEP vs. AET)`, `17.4 Organização do trabalho (sobrecarga muscular e pausas psicofisiológicas)`, `17.6 Mobiliário dos postos de trabalho (bancadas, distância visual, assentos e apoio para os pés)`, `17.7 Equipamentos com terminais de vídeo e computadores portáteis (notebooks)` e `17.8 Condições de conforto (iluminação, reflexos, conforto acústico e térmico)`.
   - **NR-17 Anexos Específicos:** `Anexo I - Trabalho dos Operadores de Checkout` e `Anexo II - Trabalho em Teleatendimento/Telemarketing`.
   - **OMS (2020):** Recomendações para adultos sobre limitação do comportamento sedentário, pausas ativas e volume semanal de atividade física aeróbica moderada/vigorosa.
-- **Benchmark Ground Truth:** [`evals/datasets/rag_ground_truth.json`](../evals/datasets/rag_ground_truth.json) — 12 perguntas rotuladas (`gt-01` a `gt-12`), contendo:
+- **Benchmark Ground Truth:** `evals/datasets/rag_ground_truth.json` — 12 perguntas rotuladas (`gt-01` a `gt-12`), contendo:
   - `question`: pergunta natural sobre ergonomia, adaptação de posto de trabalho ou pausas;
   - `expected_document_id` e `expected_sections`: gabarito de recuperação;
   - `forbidden_sections`: seções que configuram falso positivo por vazamento de escopo;

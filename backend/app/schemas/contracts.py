@@ -89,6 +89,7 @@ class KnowledgeStatusResponse(BaseModel):
     retrieval_mode: Literal["hybrid_chroma_bm25", "bm25_only", "bm25_corpus", "unavailable"]
     metadata_schema: str | None = None
     embedder: str | None = None
+    embedder_kind: Literal["semantic", "hash", "none"] = "none"
     embedder_loaded: bool = False
     degraded_reason: str | None = None
 

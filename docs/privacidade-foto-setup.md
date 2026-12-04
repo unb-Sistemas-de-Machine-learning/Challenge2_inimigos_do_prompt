@@ -1,14 +1,16 @@
 # Política de Privacidade, Retenção Zero e Proteção na Foto do Setup
 
 **Escopo:** Frente 3 — Visão Computacional & Análise Multimodal (Issue #5)  
-**Requisitos relacionados:** RF15, RF16, RNF02, RNF03, RNF09, RNF14 e [SPEC.md](../SPEC.md) (§9.2, §10, §13.4 e §14)  
-**Status:** Especificação técnica e operacional (controles obrigatórios antes de habilitar `POST /api/v1/setup/analyze`)
+**Requisitos relacionados:** RF15, RF16, RNF02, RNF03, RNF09, RNF14 e `SPEC.md` (§9.2, §10, §13.4 e §14)  
+**Status:** Especificação técnica e operacional de **funcionalidade planejada** (controles obrigatórios antes de habilitar `POST /api/v1/setup/analyze`)
+
+> **Aviso de funcionalidade planejada:** esta política documenta os requisitos de privacidade e retenção zero para uma funcionalidade que **ainda não está habilitada na aplicação atual**. Hoje, o endpoint `POST /api/v1/setup/analyze` retorna `501 Not Implemented` e não existe fluxo de upload de foto no frontend; portanto, **nenhuma imagem de setup é coletada, enviada ou processada** pela aplicação no estado atual do repositório.
 
 ---
 
 ## 1. Escopo, requisitos e limites
 
-Este documento define as regras de privacidade para o fluxo opcional de análise ergonômica por imagem do ambiente de trabalho (`POST /api/v1/setup/analyze`, descrito em [SPEC.md](../SPEC.md) §10 e [Especificação de Requisitos](./especificacao-requisitos.md)).
+Este documento define as regras de privacidade para o fluxo opcional de análise ergonômica por imagem do ambiente de trabalho (`POST /api/v1/setup/analyze`, descrito em `SPEC.md` §10 e [Especificação de Requisitos](./especificacao-requisitos.md)).
 
 ### Separação entre fluxos de imagem
 
@@ -19,24 +21,24 @@ Este documento define as regras de privacidade para o fluxo opcional de análise
 
 ### Aviso sobre conformidade legal (SPEC.md §14)
 
-As regras aqui definidas estabelecem controles técnicos de minimização de dados, segurança e retenção zero. Conforme o [SPEC.md](../SPEC.md) §14, a adoção desses controles técnicos e do armazenamento local **não equivale, por si só, a uma declaração de conformidade jurídica completa com a LGPD**. Antes de qualquer exposição pública ou uso fora do ambiente acadêmico, a equipe deve revisar dependências, termos de provedores externos e eventuais requisitos legais aplicáveis.
+As regras aqui definidas estabelecem controles técnicos de minimização de dados, segurança e retenção zero. Conforme o `SPEC.md` §14, a adoção desses controles técnicos e do armazenamento local **não equivale, por si só, a uma declaração de conformidade jurídica completa com a LGPD**. Antes de qualquer exposição pública ou uso fora do ambiente acadêmico, a equipe deve revisar dependências, termos de provedores externos e eventuais requisitos legais aplicáveis.
 
 ---
 
-## 2. Política de retenção zero (ciclo de vida da foto do setup)
+## 2. Política de retenção zero (ciclo de vida planejado da foto do setup)
 
-Toda imagem enviada para `POST /api/v1/setup/analyze` segue o ciclo abaixo, sem persistência em nenhuma etapa:
+Quando a funcionalidade for habilitada, toda imagem enviada para `POST /api/v1/setup/analyze` deverá seguir o ciclo abaixo, sem persistência em nenhuma etapa:
 
 1. **Recebimento em memória:** o backend recebe a imagem diretamente em memória (RAM), sem gravar arquivos temporários em disco (incluindo `/tmp`) nem utilizar diretórios de upload.
 2. **Validação e limpeza defensiva de metadados:** antes de acionar o modelo multimodal, o backend valida o formato/tamanho aceito e remove defensivamente eventuais metadados EXIF, IPTC e XMP remanescentes (geolocalização, modelo de câmera, data/hora e identificadores do dispositivo).
-3. **Inferência multimodal:** a imagem sanitizada é encaminhada em memória ao modelo multimodal apenas para produzir a estrutura `SetupAnalysis` ([SPEC.md](../SPEC.md) §9.2).
+3. **Inferência multimodal:** a imagem sanitizada é encaminhada em memória ao modelo multimodal apenas para produzir a estrutura `SetupAnalysis` (`SPEC.md` §9.2).
 4. **Descarte imediato pós-inferência:** concluída a inferência — ou imediatamente em caso de erro, timeout, exceção ou cancelamento — o backend libera as referências ao buffer da imagem em bloco `try/finally` e retorna apenas o JSON de resultado.
 
 ### Proibições explícitas
 
 - **Armazenamento:** é proibido gravar a foto original, a foto mascarada, miniaturas ou representações base64 em disco local, banco de dados, object storage, `localStorage`, `IndexedDB` ou Cache Storage do navegador.
 - **Cache HTTP/proxy:** respostas e requisições envolvendo a foto devem usar cabeçalhos restritivos (`Cache-Control: no-store`), e a comunicação em produção deve ocorrer exclusivamente via HTTPS (RNF03).
-- **Logs e observabilidade:** é proibido registrar bytes da imagem, strings base64, metadados EXIF ou nomes originais de arquivos que possam conter informações pessoais em stdout, arquivos de log ou ferramentas de observabilidade (RNF14 e [SPEC.md](../SPEC.md) §13.4).
+- **Logs e observabilidade:** é proibido registrar bytes da imagem, strings base64, metadados EXIF ou nomes originais de arquivos que possam conter informações pessoais em stdout, arquivos de log ou ferramentas de observabilidade (RNF14 e `SPEC.md` §13.4).
 - **Provedor multimodal:** caso a inferência utilize API externa, o provedor selecionado deve oferecer política documentada de não retenção (*zero-data-retention*) e não utilização dos payloads para treinamento de modelos; caso contrário, deve-se optar por inferência local/self-hosted (ver seção 6).
 
 ---
@@ -68,7 +70,7 @@ O botão de envio só deve ser habilitado após o fluxo local abaixo:
 
 ## 4. Contrato de saída e observabilidade segura
 
-O resultado retornado pelo backend deve seguir estritamente o contrato `SetupAnalysis` definido em [SPEC.md](../SPEC.md) §9.2 (`analysis_id`, `observations` com `category`, `description`, `confidence` e `requires_confirmation`, além de `limitations`), sem incluir a imagem ou referências de arquivo na resposta.
+O resultado retornado pelo backend deve seguir estritamente o contrato `SetupAnalysis` definido em `SPEC.md` §9.2 (`analysis_id`, `observations` com `category`, `description`, `confidence` e `requires_confirmation`, além de `limitations`), sem incluir a imagem ou referências de arquivo na resposta.
 
 | Permitido em logs e métricas técnicas (RNF14) | Proibido em logs, traces e telemetria (RNF09 / §13.4) |
 | :--- | :--- |
@@ -106,12 +108,12 @@ A funcionalidade de análise da foto do setup só pode ser habilitada após todo
 
 ## 6. Pendências e decisões em aberto
 
-Os pontos abaixo não estão fechados no repositório atual e devem ser decididos pela equipe antes da implementação final da funcionalidade (prioridade P3 no [SPEC.md](../SPEC.md) §19.2):
+Os pontos abaixo não estão fechados no repositório atual e devem ser decididos pela equipe antes da implementação final da funcionalidade (prioridade P3 no `SPEC.md` §19.2):
 
 | # | Decisão em aberto | Responsável sugerido | Impacto |
 | :--- | :--- | :--- | :--- |
 | 1 | **Provedor do modelo multimodal:** escolher entre API externa com política documentada de *zero-data-retention* / opt-out de treino ou modelo multimodal local/self-hosted. | Engenheiro de IA + MLOps | Define a garantia real de retenção zero fora da infraestrutura do projeto e eventuais restrições contratuais/de custo. |
 | 2 | **Mecanismo de mascaramento no navegador:** definir se no MVP será manual (pincel/caixa de tarja ou desfoque no `<canvas>`), automático para rostos no navegador ou híbrido (detecção automática de rosto + edição manual para telas/crachás/objetos). | Arquiteto / Frontend + Visão | Impacta complexidade de implementação no cliente, tempo de entrega e risco de rosto não mascarado por esquecimento do usuário. |
 | 3 | **Limites operacionais da imagem:** definir formatos aceitos, tamanho máximo em MB e resolução máxima de re-encodificação no cliente e no backend. | Frontend + Backend | Controla consumo de memória (RAM), latência, custo de tokens multimodais e redução de detalhes pessoais desnecessários. |
-| 4 | **Ferramenta de observabilidade:** fechar a escolha entre Arize Phoenix, Langfuse ou alternativa ([SPEC.md](../SPEC.md) §13.4) e documentar a configuração que desabilita captura de payloads binários/de imagem. | MLOps / LLM Ops | Evita vazamento acidental da foto do setup para bancos de telemetria e traces. |
+| 4 | **Ferramenta de observabilidade:** fechar a escolha entre Arize Phoenix, Langfuse ou alternativa (`SPEC.md` §13.4) e documentar a configuração que desabilita captura de payloads binários/de imagem. | MLOps / LLM Ops | Evita vazamento acidental da foto do setup para bancos de telemetria e traces. |
 | 5 | **Conjunto de teste fixo de fotos (Semana 4):** definir se a avaliação de visão usará apenas fotos sintéticas/públicas ou voluntárias com termo de consentimento próprio, separado do fluxo de retenção zero da aplicação. | Cientista de Dados + Engenheiro de Dados | Garante base ética e reproduzível para medir concordância do agente de visão sem violar a regra de retenção zero em produção. |

@@ -1,7 +1,7 @@
 # Avaliação de Concordância: Agente de Visão vs. Checklist Manual da Equipe
 
 **Escopo:** Issue #4 — Frente 3 (Visão Computacional & Análise Multimodal)  
-**Requisitos relacionados:** RF15, RF16, RNF02, RNF07, RNF09 e [SPEC.md](../SPEC.md) (§9.2, §10 e §13.1)
+**Requisitos relacionados:** RF15, RF16, RNF02, RNF07, RNF09 e `SPEC.md` (§9.2, §10 e §13.1)
 
 ---
 
@@ -9,7 +9,7 @@
 
 Avaliar quantitativamente o nível de concordância entre as análises produzidas pelo **Agente de Visão Multimodal (`SetupAnalysis`)** e o **checklist manual de ergonomia** aplicado pela equipe em um conjunto padronizado de 12 fotos/cenários rotulados de postos de trabalho (`setup-photo-01` a `setup-photo-12`).
 
-> **Privacidade e Retenção Zero (`RNF02` / `RNF09`):** Em conformidade com a política de privacidade do projeto, nenhuma fotografia contendo ambientes residenciais ou rostos de voluntários é armazenada no repositório Git. O dataset versionado ([`evals/datasets/vision_setup_checklist.json`](../evals/datasets/vision_setup_checklist.json)) registra os metadados ambientais de cada foto avaliada (tipo de estação, ângulo de câmera e condição de iluminação), os rótulos consensuais do checklist manual da equipe e o payload estruturado `SetupAnalysis` (alinhado ao schema Pydantic `SetupObservation` em [`backend/app/schemas/contracts.py`](../backend/app/schemas/contracts.py), com campo explícito `status: "adequado" | "inadequado"`). O conjunto atual funciona como **baseline estruturado de validação do protocolo de concordância**, pronto para reexecução direta sobre saídas ao vivo de `POST /api/v1/setup/analyze`.
+> **Privacidade e Retenção Zero (`RNF02` / `RNF09`):** Em conformidade com a política de privacidade do projeto, nenhuma fotografia contendo ambientes residenciais ou rostos de voluntários é armazenada no repositório Git. O dataset versionado (`evals/datasets/vision_setup_checklist.json`) registra os metadados ambientais de cada foto avaliada (tipo de estação, ângulo de câmera e condição de iluminação), os rótulos consensuais do checklist manual da equipe e o payload estruturado `SetupAnalysis` (alinhado ao schema Pydantic `SetupObservation` em `backend/app/schemas/contracts.py`, com campo explícito `status: "adequado" | "inadequado"`). O conjunto atual funciona como **baseline estruturado de validação do protocolo de concordância**, pronto para reexecução direta sobre saídas ao vivo de `POST /api/v1/setup/analyze`.
 
 ---
 

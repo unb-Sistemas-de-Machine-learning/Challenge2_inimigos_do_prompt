@@ -120,6 +120,17 @@ def chunks_to_evidence(chunks: list[RetrievedChunk]) -> list[EvidenceItem]:
     return [c.to_evidence_item() for c in chunks if c.text]
 
 
+def _classify_embedder_kind(
+    embedder_name: str | None,
+    embedder_loaded: bool,
+) -> Literal["semantic", "hash", "none"]:
+    if not embedder_loaded or not embedder_name:
+        return "none"
+    if embedder_name.strip().lower() == "hash":
+        return "hash"
+    return "semantic"
+
+
 class HybridRetriever:
     """Busca híbrida combinando BM25Okapi (corpus JSONL) e ChromaDB vetorial com filtro por `scope` e RRF."""
 
@@ -140,6 +151,7 @@ class HybridRetriever:
         self._bm25: BM25Okapi | None = None
         self._embedder_cache: tuple[str, Any] | None = None
         self._degradation_logged_reasons: set[str] = set()
+        self._hash_embedder_warned: bool = False
         self._load_corpus()
 
     def _load_corpus(self) -> None:
@@ -196,6 +208,13 @@ class HybridRetriever:
                 reason,
             )
 
+    def _warn_hash_embedder_once(self) -> None:
+        if not self._hash_embedder_warned:
+            self._hash_embedder_warned = True
+            logger.warning(
+                "Busca vetorial operando com embedder 'hash' (apenas testes/CI; sem embeddings semânticos reais)."
+            )
+
     def _resolve_embedder(self) -> tuple[Any | None, str | None, str | None]:
         """Carrega o embedder configurado (com cache) e retorna (embedder, nome, erro)."""
         embedder_name = self.embedder_override
@@ -205,12 +224,16 @@ class HybridRetriever:
         if not embedder_name:
             return None, None, "Nenhum embedder configurado no manifesto ou override."
         if self._embedder_cache is not None and self._embedder_cache[0] == embedder_name:
+            if embedder_name.strip().lower() == "hash":
+                self._warn_hash_embedder_once()
             return self._embedder_cache[1], embedder_name, None
         try:
             from knowledge_base.embed import get_embedder
 
             embedder = get_embedder(embedder_name)
             self._embedder_cache = (embedder_name, embedder)
+            if embedder_name.strip().lower() == "hash":
+                self._warn_hash_embedder_once()
             return embedder, embedder_name, None
         except Exception as exc:  # noqa: BLE001 - ambiente pode não ter --extra rag instalado
             reason = f"Falha ao carregar embedder '{embedder_name}': {exc}"
@@ -240,6 +263,7 @@ class HybridRetriever:
         metadata_schema = params.get("metadata_schema")
         embedder_name = self.embedder_override or params.get("embedder")
         embedder_loaded = False
+        embedder_kind: Literal["semantic", "hash", "none"] = "none"
         degraded_reason: str | None = None
 
         if chroma_count > 0:
@@ -247,9 +271,21 @@ class HybridRetriever:
             embedder_name = resolved_name or embedder_name
             if embedder_obj is not None:
                 embedder_loaded = True
+                embedder_kind = _classify_embedder_kind(embedder_name, True)
                 mode = "hybrid_chroma_bm25"
                 status_val = "indexed"
-                detail = f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25."
+                if embedder_kind == "hash":
+                    self._warn_hash_embedder_once()
+                    degraded_reason = (
+                        "Busca vetorial operando com embedder 'hash' "
+                        "(apenas testes/CI, sem embeddings semânticos reais)."
+                    )
+                    detail = (
+                        f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25 "
+                        "em modo hash (apenas testes/CI, sem embeddings semânticos reais)."
+                    )
+                else:
+                    detail = f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25."
             else:
                 degraded_reason = emb_err or "Embedder vetorial indisponível."
                 if corpus_count > 0:
@@ -285,6 +321,7 @@ class HybridRetriever:
             "retrieval_mode": mode,
             "metadata_schema": metadata_schema,
             "embedder": embedder_name,
+            "embedder_kind": embedder_kind,
             "embedder_loaded": embedder_loaded,
             "degraded_reason": degraded_reason,
         }

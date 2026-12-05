@@ -809,22 +809,22 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#33-resultados-comparativos-das-4-variantes-k-3-n-14" class="md-nav__link">
+  <a href="#33-resultados-comparativos-das-4-variantes-k-3-n_validas-14-n_fora_escopo-10" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)
+        3.3. Resultados comparativos das 4 variantes (k = 3, n_validas = 14, n_fora_escopo = 10)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)">
+    <nav class="md-nav" aria-label="3.3. Resultados comparativos das 4 variantes (k = 3, n_validas = 14, n_fora_escopo = 10)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#consolidado-n-14" class="md-nav__link">
+  <a href="#consolidado-validas-n-14-e-rejeicao-fora-do-escopo-n-10" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Consolidado (n = 14)
+        Consolidado válidas (n = 14) e rejeição fora do escopo (n = 10)
       
     </span>
   </a>
@@ -1250,22 +1250,22 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#33-resultados-comparativos-das-4-variantes-k-3-n-14" class="md-nav__link">
+  <a href="#33-resultados-comparativos-das-4-variantes-k-3-n_validas-14-n_fora_escopo-10" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)
+        3.3. Resultados comparativos das 4 variantes (k = 3, n_validas = 14, n_fora_escopo = 10)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="3.3. Resultados comparativos das 4 variantes (k = 3, n = 14)">
+    <nav class="md-nav" aria-label="3.3. Resultados comparativos das 4 variantes (k = 3, n_validas = 14, n_fora_escopo = 10)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#consolidado-n-14" class="md-nav__link">
+  <a href="#consolidado-validas-n-14-e-rejeicao-fora-do-escopo-n-10" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Consolidado (n = 14)
+        Consolidado válidas (n = 14) e rejeição fora do escopo (n = 10)
       
     </span>
   </a>
@@ -1548,12 +1548,18 @@
 <li><strong>por consulta:</strong> <code>consultas com ao menos 1 chunk proibido / consultas com secoes_proibidas</code>.</li>
 <li><strong>Cobertura de cartões:</strong> verifica que todos os códigos em <code>knowledge_base/cards/_tipos_desvio.yaml</code> (incluindo <code>BREAK_NEEDED</code>) mapeiam para cartões existentes em <code>knowledge_base/cards/*.yaml</code>.</li>
 </ul>
-<h3 id="33-resultados-comparativos-das-4-variantes-k-3-n-14">3.3. Resultados comparativos das 4 variantes (<code>k = 3</code>, <code>n = 14</code>)<a class="headerlink" href="#33-resultados-comparativos-das-4-variantes-k-3-n-14" title="Permanent link">&para;</a></h3>
-<p>Medição executada sobre o índice real (<code>backend/data/chroma</code> + <code>knowledge_base/corpus/chunks.jsonl</code>, <code>507</code> chunks, <code>sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2</code>, <code>spec-6.5-v2</code>) via <code>HybridRetriever</code> (<code>BM25Okapi</code> + ChromaDB + RRF <code>k=60</code> fixo da literatura):</p>
+<h3 id="33-resultados-comparativos-das-4-variantes-k-3-n_validas-14-n_fora_escopo-10">3.3. Resultados comparativos das 4 variantes (<code>k = 3</code>, <code>n_validas = 14</code>, <code>n_fora_escopo = 10</code>)<a class="headerlink" href="#33-resultados-comparativos-das-4-variantes-k-3-n_validas-14-n_fora_escopo-10" title="Permanent link">&para;</a></h3>
+<p>Medição executada sobre o índice real (<code>backend/data/chroma</code> + <code>knowledge_base/corpus/chunks.jsonl</code>, <code>507</code> chunks, <code>sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2</code>, <code>spec-6.5-v2</code>) via <code>HybridRetriever</code> (<code>BM25Okapi</code> + ChromaDB + RRF <code>k=60</code> fixo da literatura + corte de relevância nos dois ramos):</p>
+<ul>
+<li><strong>Corte de relevância calibrado empiricamente (<code>backend/app/rag/retriever.py</code>):</strong></li>
+<li><strong>Métrica do ChromaDB:</strong> distância <strong>L2 quadrática</strong> padrão (<code>l2</code>, <code>col.metadata = None</code>) sobre vetores L2-normalizados (onde <code>dist_l2² = 2 * (1 - cos_sim)</code>).</li>
+<li><strong><code>max_vector_distance = 1.20</code></strong> (equivalente a similaridade de cosseno <code>&gt;= 0.40</code>): nas 14 perguntas válidas o top-1 variou em <code>[0.3133, 1.1529]</code>, enquanto nas 10 perguntas fora do escopo variou em <code>[1.2702, 1.7285]</code>. No modo <code>hash</code> (apenas testes/CI), o corte vetorial semântico padrão não é aplicado salvo se configurado explicitamente.</li>
+<li><strong><code>min_bm25_score = 6.0</code></strong> (aplicado em corpus com <code>&gt;= 20</code> chunks): nas 14 perguntas válidas o top-1 BM25 variou em <code>[10.780, 39.356]</code> (e consultas conversacionais curtas do chat ficaram em <code>&gt;= 6.254</code>), enquanto nas 10 perguntas fora do escopo dentro de <code>scope="auto"</code> o máximo observado foi <code>5.842</code>.</li>
+</ul>
 <blockquote>
-<p><strong>Nota metodológica (<code>n = 14</code>):</strong> o conjunto contém 14 perguntas controladas (<strong>11 consultas gerais</strong> de escritório/OMS com <code>scope="general"</code> + <strong>3 consultas específicas</strong> de Anexo I/II com <code>scope="checkout"</code> ou <code>"telemarketing"</code>). Por ser um conjunto pequeno, nenhum hiperparâmetro (<code>k_rrf = 60</code>, pesos ou tokenização) foi ajustado sobre essas perguntas para evitar overfitting; os resultados servem como baseline comparativo de regressão.</p>
+<p><strong>Nota metodológica (<code>n_validas = 14</code>, <code>n_fora_escopo = 10</code>):</strong> o conjunto contém 14 perguntas válidas (<strong>11 consultas gerais</strong> de escritório/OMS com <code>scope="general"</code> + <strong>3 consultas específicas</strong> de Anexo I/II com <code>scope="checkout"</code> ou <code>"telemarketing"</code>) e, em bloco separado (<code>perguntas_fora_escopo</code>), <strong>10 perguntas fora do escopo</strong> (culinária, esportes, programação, cinema, finanças, astronomia, turismo e consulta inexistente) para medir <code>out_of_scope_rejection_rate</code> sem distorcer <code>Prec@3</code>/<code>Hit@3</code>/<code>F1@3</code>/<code>MRR@3</code>.</p>
 </blockquote>
-<h4 id="consolidado-n-14">Consolidado (<code>n = 14</code>)<a class="headerlink" href="#consolidado-n-14" title="Permanent link">&para;</a></h4>
+<h4 id="consolidado-validas-n-14-e-rejeicao-fora-do-escopo-n-10">Consolidado válidas (<code>n = 14</code>) e rejeição fora do escopo (<code>n = 10</code>)<a class="headerlink" href="#consolidado-validas-n-14-e-rejeicao-fora-do-escopo-n-10" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -1564,6 +1570,7 @@
 <th style="text-align: center;">MRR@3</th>
 <th style="text-align: center;">Vazamento (chunks)</th>
 <th style="text-align: center;">Vazamento (consultas)</th>
+<th style="text-align: center;">Rejeição OOS (<code>n=10</code>)</th>
 </tr>
 </thead>
 <tbody>
@@ -1575,15 +1582,17 @@
 <td style="text-align: center;"><code>0.7857</code></td>
 <td style="text-align: center;"><code>0.3095</code></td>
 <td style="text-align: center;"><code>0.6429</code></td>
+<td style="text-align: center;"><code>0.9000</code> (<code>9/10</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>vector_filtered</code></td>
-<td style="text-align: center;"><code>0.7857</code></td>
+<td style="text-align: center;"><code>0.8095</code></td>
 <td style="text-align: center;"><code>1.0000</code></td>
-<td style="text-align: center;"><code>0.8800</code></td>
+<td style="text-align: center;"><code>0.8947</code></td>
 <td style="text-align: center;"><code>1.0000</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code> (<code>10/10</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>bm25_filtered</code></td>
@@ -1593,6 +1602,7 @@
 <td style="text-align: center;"><code>0.8929</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code> (<code>10/10</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>hybrid_filtered</code> (padrão)</td>
@@ -1602,6 +1612,7 @@
 <td style="text-align: center;"><code>0.9524</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
+<td style="text-align: center;"><code>1.0000</code> (<code>10/10</code>)</td>
 </tr>
 </tbody>
 </table>
@@ -1630,9 +1641,9 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>vector_filtered</code></td>
-<td style="text-align: center;"><code>0.7273</code></td>
+<td style="text-align: center;"><code>0.7576</code></td>
 <td style="text-align: center;"><code>1.0000</code></td>
-<td style="text-align: center;"><code>0.8421</code></td>
+<td style="text-align: center;"><code>0.8621</code></td>
 <td style="text-align: center;"><code>1.0000</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>
 <td style="text-align: center;"><code>0.0000</code></td>

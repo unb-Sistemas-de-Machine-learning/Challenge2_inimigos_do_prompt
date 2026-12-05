@@ -26,7 +26,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "17.7.3.1 Os equipamentos devem ter condições de mobilidade suficiente para permitir o ajuste da tela do equipamento à iluminação do ambiente, protegendo-a contra reflexos, e proporcionar corretos ângulos de visibilidade ao trabalhador.",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   TOO_CLOSE: {
     id: "card-too-close-v1",
@@ -44,7 +44,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "b) altura e características da superfície de trabalho compatíveis com o tipo de atividade, com a distância requerida dos olhos ao campo de trabalho e com a altura do assento;",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   SHOULDER_TILT: {
     id: "card-shoulder-tilt-v1",
@@ -62,7 +62,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "17.4.2 Nas atividades que exijam sobrecarga muscular estática ou dinâmica do tronco, do pescoço, da cabeça, dos membros superiores e dos membros inferiores, devem ser adotadas medidas técnicas de engenharia, organizacionais e/ou administrativas, com o objetivo de eliminar ou reduzir essas sobrecargas, a partir da avaliação ergonômica preliminar ou da AET.",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   HEAD_TILT: {
     id: "card-head-tilt-v1",
@@ -80,7 +80,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "17.4.3 Devem ser implementadas medidas de prevenção, a partir da avaliação ergonômica preliminar ou da AET, que evitem que os trabalhadores, ao realizar suas atividades, sejam obrigados a efetuar de forma contínua e repetitiva: a) posturas extremas ou nocivas do tronco, do pescoço, da cabeça, dos membros superiores e/ou dos membros inferiores;",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   ELEVATED_SHOULDERS: {
     id: "card-elevated-shoulders-v1",
@@ -98,7 +98,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "17.4.2 Nas atividades que exijam sobrecarga muscular estática ou dinâmica do tronco, do pescoço, da cabeça, dos membros superiores e dos membros inferiores, devem ser adotadas medidas técnicas de engenharia, organizacionais e/ou administrativas, com o objetivo de eliminar ou reduzir essas sobrecargas, a partir da avaliação ergonômica preliminar ou da AET.",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   TRUNK_ROTATION: {
     id: "card-trunk-rotation-v1",
@@ -116,7 +116,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "a) características dimensionais que possibilitem posicionamento e movimentação dos segmentos corporais de forma a não comprometer a saúde e não ocasionar amplitudes articulares excessivas ou posturas nocivas de trabalho;",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   PROLONGED_ABSENCE: {
     id: "card-prolonged-absence-v1",
@@ -134,7 +134,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: null,
     avisoHeuristica: "Heurística operacional do ErgoAI: a detecção de ausência prolongada pela webcam e o reinício dos alertas são regras do sistema, sem citação normativa direta na NR-17 ou na OMS 2020.",
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
   BREAK_NEEDED: {
     id: "card-break-needed-v1",
@@ -152,7 +152,7 @@ export const KNOWLEDGE_CARDS: Record<KnowledgeCardType, KnowledgeCard> = {
     trechoEvidencia: "Adults should limit the amount of time spent being sedentary. Replacing sedentary time with physical activity of any intensity (including light intensity) provides health benefits.",
     avisoHeuristica: null,
     versaoCartao: "1",
-    status: "rascunho",
+    status: "aprovado",
   },
 };
 

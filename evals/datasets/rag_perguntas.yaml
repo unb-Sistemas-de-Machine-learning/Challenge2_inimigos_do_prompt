@@ -1,7 +1,7 @@
 # Conjunto rotulado de perguntas para avaliacao de recuperacao RAG e cartoes (RNF07 / SPEC.md §13.2).
 # Perguntas de escritorio geral marcam Anexo I e Anexo II da NR-17 em secoes_proibidas para
 # medir objetivamente falsos positivos por vazamento de anexo no baseline atual.
-versao: "1"
+versao: "2"
 perguntas:
   # --- Escritorio geral (NR-17 corpo principal; Anexos I e II proibidos) ---
   - id: rag-01
@@ -136,3 +136,46 @@ perguntas:
       - "Anexo I - Trabalho dos Operadores de Checkout"
     secoes_proibidas:
       - "Anexo II - Trabalho em Teleatendimento/Telemarketing"
+
+# Perguntas fora do escopo (nao ergonomicas) para medir taxa de rejeicao (out_of_scope_rejection_rate)
+# sem distorcer as metricas de recuperacao das 14 perguntas validas acima.
+perguntas_fora_escopo:
+  - id: oos-01
+    tema: culinaria
+    pergunta: "qual a receita de bolo de cenoura?"
+
+  - id: oos-02
+    tema: esportes
+    pergunta: "quem ganhou a copa de 2022?"
+
+  - id: oos-03
+    tema: inexistente
+    pergunta: "xyzzyxwq receita culinária inexistente"
+
+  - id: oos-04
+    tema: programacao
+    pergunta: "como ordenar uma lista em Python usando quicksort?"
+
+  - id: oos-05
+    tema: cinema
+    pergunta: "qual filme ganhou o Oscar de melhor filme em 2020?"
+
+  - id: oos-06
+    tema: financas
+    pergunta: "como calcular juros compostos em investimentos de renda fixa?"
+
+  - id: oos-07
+    tema: culinaria
+    pergunta: "como fazer molho branco para lasanha de queijo?"
+
+  - id: oos-08
+    tema: esportes
+    pergunta: "quantos jogadores entram em campo em uma partida de volei?"
+
+  - id: oos-09
+    tema: astronomia
+    pergunta: "qual a distancia da Terra ate a Lua em quilometros?"
+
+  - id: oos-10
+    tema: turismo
+    pergunta: "melhores pontos turisticos para visitar em Paris no inverno"

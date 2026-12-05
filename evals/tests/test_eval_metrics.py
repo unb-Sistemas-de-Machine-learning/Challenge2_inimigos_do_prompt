@@ -8,6 +8,7 @@ from evals.eval_metrics import (
     DEFAULT_POSTURA_DATASET,
     agregar_metricas_postura,
     avaliar_postura,
+    avaliar_rejeicao_fora_escopo,
     avaliar_resultados_rag,
     calcular_metricas_binarias,
     imprimir_relatorio_postura,
@@ -261,7 +262,7 @@ def test_cli_eval_metrics_comparar_modos_com_hash(tmp_path):
 
     rag_yaml = tmp_path / "rag.yaml"
     rag_yaml.write_text(
-        "versao: '1'\n"
+        "versao: '2'\n"
         "perguntas:\n"
         "  - id: g1\n"
         "    pergunta: ajuste da tela e altura do assento\n"
@@ -276,7 +277,11 @@ def test_cli_eval_metrics_comparar_modos_com_hash(tmp_path):
         "    secoes_esperadas:\n"
         "      - 'Anexo I - Trabalho dos Operadores de Checkout'\n"
         "    secoes_proibidas:\n"
-        "      - 'Anexo II - Trabalho em Teleatendimento/Telemarketing'\n",
+        "      - 'Anexo II - Trabalho em Teleatendimento/Telemarketing'\n"
+        "perguntas_fora_escopo:\n"
+        "  - id: oos-1\n"
+        "    tema: culinaria\n"
+        "    pergunta: receita bolo cenoura chocolate\n",
         encoding="utf-8",
     )
     out_json = tmp_path / "comp.json"
@@ -296,7 +301,16 @@ def test_cli_eval_metrics_comparar_modos_com_hash(tmp_path):
     comp = dados["rag_comparacao_modos"]
     assert comp["n_gerais"] == 1
     assert comp["n_anexos"] == 1
+    assert comp["n_fora_escopo"] == 1
     assert set(comp["modos"].keys()) == {"vector", "vector_filtered", "bm25_filtered", "hybrid_filtered"}
     for modo_filtrado in ("vector_filtered", "bm25_filtered", "hybrid_filtered"):
         assert comp["modos"][modo_filtrado]["gerais"]["fpr_vazamento_secao_proibida_chunks"] == 0.0
         assert comp["modos"][modo_filtrado]["total"]["hit_rate_at_k"] == 1.0
+    assert comp["modos"]["bm25_filtered"]["fora_escopo"]["out_of_scope_rejection_rate"] == 1.0
+
+    res_oos = avaliar_rejeicao_fora_escopo(
+        [{"id": "o1", "tema": "a"}, {"id": "o2", "tema": "b"}],
+        {"o1": [], "o2": [{"document_id": "nr17"}]},
+    )
+    assert res_oos["out_of_scope_rejection_rate"] == 0.5
+    assert [x["id"] for x in res_oos["falsos_positivos"]] == ["o2"]

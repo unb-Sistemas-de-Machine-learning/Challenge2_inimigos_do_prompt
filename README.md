@@ -1,106 +1,155 @@
-# Challenge 2 — Inimigos do Prompt
+# ErgoAI — Assistente de Ergonomia e Pausas Ativas
 
-> **Status:** README provisório (proposta inicial do projeto, sujeita à aprovação do tema e ajustes ao longo das entregas).
+**Challenge 2 — Inimigos do Prompt** (*Big Idea*: Qualidade de Vida)
 
-## Assistente de IA para Ergonomia e Pausas Ativas
+O **ErgoAI** é uma aplicação web preventiva para estudantes e profissionais que passam longos períodos trabalhando sentados. O sistema combina:
 
-- **Desafio:** Desafio 2 — *Big Idea*: Qualidade de Vida
-- **Essential Question:** Como um sistema de IA pode ajudar estudantes e profissionais que trabalham sentados a tomar decisões preventivas sobre ergonomia e pausas, com recomendações rastreáveis a fontes oficiais e sem substituir um profissional de saúde?
+- **Monitoramento postural 100% local no navegador** via webcam e `@mediapipe/tasks-vision` (nenhum frame de vídeo ou rosto é enviado ao backend).
+- **RAG híbrido rastreável** (ChromaDB + BM25Okapi fundidos por RRF com filtro de escopo e corte de relevância) sobre fontes oficiais públicas (**NR-17 — Portaria MTP nº 4.219/2022** e **OMS 2020 — *Guidelines on physical activity and sedentary behaviour***).
+- **8 cartões de conhecimento aprovados e validados no CI** (7 com citações literais verificadas contra o corpus oficial e 1 heurística operacional explicitamente identificada como tal), sincronizados automaticamente com o frontend.
+- **Guardrail de escopo clínico** que recusa pedidos de diagnóstico médico, prescrição de medicamentos ou tratamento clínico, orientando a busca por profissional de saúde em casos de dor persistente.
 
----
-
-## Problema
-
-Quem estuda ou programa por horas seguidas sofre com postura inadequada, sedentarismo e dores, e quase ninguém sabe exatamente o que ajustar no próprio posto de trabalho.
-
-## Stakeholders
-
-- **Estudantes e desenvolvedores:** público-alvo direto (facilidade para entrevistas e testes com usuários).
-- **Profissionais de saúde e ergonomia:** referência para validação das recomendações e limites de escopo.
-
-## Solução Proposta
-
-O usuário envia uma foto do posto de trabalho (mesa, cadeira, monitor, notebook) e descreve sua rotina. O sistema indica o que ajustar e quando fazer pausas, sempre citando a fonte oficial que embasa cada recomendação.
-
-### Por que esse tema?
-
-- **Evidência pública citável:** a princípio com base na NR-17 e em recomendações da OMS sobre atividade física/sedentarismo (textos e versões atuais a confirmar).
-- **Multimodalidade natural:** análise visual da foto do posto de trabalho (prevista para a Semana 4).
-- **Validação objetiva:** permite definição clara de métricas para recuperação, geração, visão e segurança.
-- **Escopo seguro:** menor risco clínico em comparação a temas como saúde mental ou nutrição, além de evitar o tema alimentação.
+> **Aviso de Escopo (RF20 / RN07):** o ErgoAI realiza estimativas geométricas educativas por câmera frontal e fornece orientações ergonômicas baseadas em normas públicas. Ele **não realiza diagnósticos médicos ou fisioterapêuticos** nem substitui avaliação profissional.
 
 ---
 
-## Arquitetura e Roadmap
+## Arquitetura Atual
 
-- **Semanas 2/3:** Construção do RAG sobre normas e guias + comparação **LLM puro vs. RAG**.
-- **Semana 3:** Arquitetura **multiagente**:
-  - **Agente de Visão:** interpreta o posto de trabalho a partir da imagem.
-  - **Agente RAG:** recupera trechos e diretrizes rastreáveis nas fontes oficiais.
-  - **Agente Planejador:** organiza ajustes ergonômicos e rotina de pausas.
-  - **Agente Crítico de Segurança:** barra respostas fora do escopo ou sem respaldo nas fontes.
-- **Semana 4:** Agente de visão multimodal analisando a foto do posto de trabalho.
-- **Semanas 5/6:** Integração completa, bateria de testes e relatório final.
+O sistema é organizado em **componentes especializados determinísticos e de recuperação** (não utiliza agentes autônomos):
 
----
-
-## Métricas de Avaliação
-
-| Dimensão | Métricas / Critérios |
-| :--- | :--- |
-| **Recuperação (RAG)** | *Hit rate* e MRR em perguntas com resposta de referência |
-| **Geração** | Fidelidade às fontes e taxa de alucinação (LLM puro vs. RAG) |
-| **Visão** | Concordância do agente com checklist de ergonomia aplicado pela equipe em fotos rotuladas |
-| **Segurança** | Taxa de recusa correta em perguntas fora do escopo (ex.: diagnóstico, tratamento) |
+| Camada | Diretório / Módulo | Responsabilidade real |
+| :--- | :--- | :--- |
+| **Frontend & Motor Postural** | `frontend/` (`React 19`, `Vite`, `TypeScript`) | Captura local da webcam com MediaPipe, motor postural determinístico `v1.1.0-post-mvp` (`frontend/src/posture-engine/postureEngine.ts`) com 6 detectores geométricos + ausência prolongada, calibração (`notebook` e `external_monitor`), persistência temporal de `4000 ms` (RN03), notificações nativas, pausa ativa guiada, dashboard de sessão e operação offline independente do backend. |
+| **Backend API & RAG** | `backend/app/` (`FastAPI`, `Pydantic`) | Endpoints REST em `/api/v1` (`/knowledge/status`, `/chat`, `/recommendations`, `/feedback`, `/setup/analyze`), `HybridRetriever` (ChromaDB + BM25Okapi + RRF `k=60` + filtro por `scope` + corte de relevância), `RagPipeline` (modo LLM via Gemini quando `GEMINI_API_KEY` está configurada ou modo extrativo literal como fallback), guardrail clínico (`app/safety/guardrail.py`) e auditoria/observabilidade sem PII. |
+| **Base de Conhecimento** | `knowledge_base/` | Corpus processado versionado (`corpus/chunks.jsonl`, `507` chunks com metadados `spec-6.5-v2` e `scope`), bootstrap reproduzível do ChromaDB (`bootstrap.py`), pipeline completo de ingestão de PDFs (`ingest.py`), 8 cartões aprovados (`cards/*.yaml`) e gerador determinístico de `frontend/src/data/knowledgeCards.ts` (`cards.py`). |
+| **Avaliação Quantitativa** | `evals/` | Protocolo RNF07 cobrindo avaliação postural sobre o motor TS real via Node.js (`30` cenários sintéticos controlados nas 6 classes geométricas), comparação das 4 variantes do RAG (`14` perguntas válidas + `10` fora do escopo com `10/10` de rejeição), avaliação de guardrail, ablação de limiares/latência RNF01 e concordância do checklist de visão. |
 
 ---
 
-## Riscos e Limitações
+## Implementado vs. Escopo Futuro / Planejado
 
-- **LGPD e Privacidade:** fotos podem conter o rosto do usuário ou detalhes do ambiente residencial. A proposta é orientar a fotografar apenas o posto de trabalho e definir regras claras de retenção e descarte das imagens.
-- **Análise por foto estática:** a avaliação postural a partir de uma única imagem possui limitações naturais; a precisão real será medida empiricamente em vez de assumida.
-- **Não substitui atendimento profissional:** o sistema não substitui avaliação ergonômica presencial nem atendimento médico/fisioterapêutico; relatos de dor persistente devem ser encaminhados a um profissional de saúde.
+| Funcionalidade / Frente | Status | Detalhes no estado atual do repositório |
+| :--- | :--- | :--- |
+| Monitoramento postural local (6 detectores geométricos + ausência prolongada) | **Implementado** | `FORWARD_HEAD`, `TOO_CLOSE` (60% olhos / 40% ombros), `SHOULDER_TILT`, `HEAD_TILT`, `ELEVATED_SHOULDERS`, `TRUNK_ROTATION` e `PROLONGED_ABSENCE`, 100% no navegador com MediaPipe. |
+| Notificações nativas, pausa ativa guiada, dashboard e modo offline | **Implementado** | Alertas locais funcionam de forma independente mesmo sem backend ou chave de LLM. |
+| Chat ergonômico e recomendações via RAG híbrido com citações literais | **Implementado** | `POST /api/v1/chat` e `POST /api/v1/recommendations` com `HybridRetriever` (`Hit@3 = 1.0000`, `0%` de vazamento dos Anexos I/II em consultas gerais e `10/10` de rejeição fora do escopo). |
+| Guardrail clínico e observabilidade/auditoria sem PII | **Implementado** | Recusa automática de diagnóstico, prescrição e tratamento clínico (`refused_out_of_scope`) + testes automatizados de auditoria sem dados pessoais. |
+| 8 cartões de conhecimento aprovados e validados no CI | **Implementado** | Todos em `status: aprovado` em `knowledge_base/cards/*.yaml`, validados contra `chunks.jsonl` e exportados deterministicamente para `frontend/src/data/knowledgeCards.ts`. |
+| Integração contínua (CI) completa | **Implementado** | `.github/workflows/ci.yml` valida Frontend (TypeScript + Vitest + Vite build), Python (`pytest` + cartões literais contra corpus) e documentação (`mkdocs build --strict`). |
+| Análise de foto do posto de trabalho (`POST /api/v1/setup/analyze`) | **Planejado / Escopo futuro** | Hoje `POST /api/v1/setup/analyze` retorna `501 Not Implemented` e não há upload de foto no frontend; nenhuma imagem de setup é coletada ou enviada (ver [docs/privacidade-foto-setup.md](./docs/privacidade-foto-setup.md)). |
+| Coleta real de landmarks com voluntários | **Planejado / Escopo futuro** | Os datasets em `evals/` são baselines sintéticos controlados de regressão; o protocolo para coleta futura com voluntários está documentado em [docs/protocolo-coleta-landmarks.md](./docs/protocolo-coleta-landmarks.md). |
+| Agentes autônomos e containerização Docker | **Planejado / Escopo futuro** | Não fazem parte da implementação atual; o backend opera com pipeline determinístico e execução local via `uv` e `npm`. |
 
 ---
 
-## Documentação
+## Como Rodar Localmente (Quickstart)
 
-- [Especificação de Requisitos (ErgoAI v1.0)](./docs/especificacao-requisitos.md)
-- [Roteiro de Implementação do Protótipo](./docs/roteiro-prototipo.md)
-- [Política de Privacidade e Proteção na Foto do Setup](./docs/privacidade-foto-setup.md)
+### 1. Pré-requisitos
 
----
+- **Python 3.11+** e **[`uv`](https://docs.astral.sh/uv/)**
+- **Node.js 22+** e **`npm`**
 
-## Como Rodar o Protótipo Localmente (MacBook / Windows / Linux)
+### 2. Instalar dependências do backend
 
-O protótipo em `prototipo/` roda 100% no navegador utilizando a webcam local e `@mediapipe/tasks-vision` (nenhuma imagem é enviada ao servidor).
+A partir da **raiz do repositório**:
 
-**Com Python 3 (nativo no macOS):**
 ```bash
-python3 -m http.server 8000 --directory prototipo
+# Ambiente completo com embeddings semânticos locais (sentence-transformers + PyTorch) — recomendado para uso local
+uv sync --project backend --extra dev --extra rag
+
+# Alternativa leve sem PyTorch (apenas modo BM25 / testes rápidos com embedder hash)
+uv sync --project backend --extra dev
 ```
 
-**Ou com Node.js:**
+### 3. Construir a base vetorial local (ChromaDB)
+
+O corpus processado (`knowledge_base/corpus/chunks.jsonl`) já está versionado no repositório, dispensando o download manual dos PDFs:
+
 ```bash
-npx serve prototipo -l 8000
+# Modo semântico real (recomendado para rodar o RAG localmente; requer --extra rag)
+uv run --project backend --extra rag python -m knowledge_base.bootstrap
+
+# Modo rápido com embedder hash (APENAS para testes/CI — não gera embeddings semânticos reais)
+uv run --project backend python -m knowledge_base.bootstrap --embedder hash
 ```
 
-Em seguida, acesse no navegador (`Chrome`, `Edge` ou `Firefox`):
-```text
-http://localhost:8000
+> Caso o índice ChromaDB ou o extra `--extra rag` não estejam presentes, o backend degrada explicitamente para `bm25_only`, emite `WARNING` no log e reporta o motivo em `GET /api/v1/knowledge/status`.
+
+### 4. Configurar variáveis de ambiente (opcional)
+
+Copie o arquivo de exemplo caso deseje habilitar a geração via Gemini:
+
+```bash
+cp backend/.env.example backend/.env
 ```
 
-1. Clique em **Ligar Webcam e Carregar IA** e autorize a câmera.
-2. **Etapa 1:** Ajuste sua postura confortável na cadeira e clique em **Regular / Calibrar Postura Ideal (3s)**.
-3. **Etapa 2:** O algoritmo passa a comparar sua postura atual com a silhueta ideal calibrada e emite alertas apenas para desvios persistentes.
+- Com `GEMINI_API_KEY` preenchida: o backend sintetiza respostas fundamentadas em modo `rag_llm` mantendo citações literais verificadas.
+- **Sem `GEMINI_API_KEY`:** o backend funciona normalmente em **modo extrativo/fallback** (`rag_extractive`), devolvendo trechos literais das fontes oficiais recuperadas.
+
+### 5. Subir o backend (execute a partir da raiz do repositório)
+
+> **Importante:** rode o comando abaixo **a partir da raiz do repositório** (usando `--app-dir backend`) para que o pacote `knowledge_base` seja importável pelo `HybridRetriever`.
+
+```bash
+uv run --project backend --extra rag uvicorn app.main:app --app-dir backend --port 8000
+```
+
+*(Se instalou sem `--extra rag`, remova a flag `--extra rag` do comando acima.)*
+
+Verifique a saúde da API e o estado real da base em:
+- `http://localhost:8000/health`
+- `http://localhost:8000/api/v1/knowledge/status`
+
+### 6. Subir o frontend
+
+Em outro terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Acesse a aplicação em `http://localhost:5173`. O monitoramento postural local funciona diretamente no navegador mesmo sem o backend ligado.
 
 ---
 
-## Sugestão de Frentes de Trabalho
+## Testes, Avaliações (Evals) e Documentação
 
-1. **Base de conhecimento + RAG + avaliação**
-2. **Orquestração dos agentes**
-3. **Agente de visão**
-4. **Interface e integração**
+Todos os comandos Python abaixo devem ser executados a partir da **raiz do repositório**:
 
-*(Distribuição a ser fechada após a aprovação do tema.)*
+```bash
+# Suíte completa de testes Python (backend + knowledge_base + evals)
+uv run --project backend --extra dev pytest backend/tests knowledge_base/tests evals/tests -rs
+
+# Validação literal dos 8 cartões YAML contra o corpus versionado
+uv run --project backend --frozen python -m knowledge_base.cards --source corpus
+
+# Regerar frontend/src/data/knowledgeCards.ts a partir dos cartões YAML validados
+uv run --project backend --frozen python -m knowledge_base.cards --source corpus --export-frontend
+
+# Avaliação RNF07 — Parte A (motor postural TS real sobre 30 cenários sintéticos nas 6 classes)
+uv run --project backend --frozen python -m evals.eval_metrics --parte postura
+
+# Avaliação RNF07 — Parte B (comparação das 4 variantes do RAG + rejeição fora do escopo)
+uv run --project backend --extra rag python -m evals.eval_metrics --parte rag -k 3 --comparar-modos
+
+# Testes unitários e build de produção do frontend
+cd frontend && npm test -- --run && npm run build
+
+# Build estrito da documentação MkDocs (mesmo check do CI)
+uvx --with mkdocs-material mkdocs build --strict
+```
+
+---
+
+## Documentação e Referências do Repositório
+
+- **Especificação principal:** [SPEC.md](./SPEC.md)
+- **Base de conhecimento e ingestão:** [knowledge_base/README.md](./knowledge_base/README.md)
+- **Avaliações e datasets:** [evals/README.md](./evals/README.md)
+- **Protocolo de avaliação quantitativa (RNF07):** [docs/protocolo-avaliacao-rnf07.md](./docs/protocolo-avaliacao-rnf07.md)
+- **Especificação de requisitos:** [docs/especificacao-requisitos.md](./docs/especificacao-requisitos.md)
+- **Política de privacidade na foto do setup (planejada):** [docs/privacidade-foto-setup.md](./docs/privacidade-foto-setup.md)
+- **Protocolo de coleta futura de landmarks:** [docs/protocolo-coleta-landmarks.md](./docs/protocolo-coleta-landmarks.md)
+- **ADRs de dados e RAG:** [docs/adr/0001-embeddings-vector-store-e-chunking.md](./docs/adr/0001-embeddings-vector-store-e-chunking.md), [docs/adr/0002-contrato-metadados-indice-e-secoes.md](./docs/adr/0002-contrato-metadados-indice-e-secoes.md) e [docs/adr/0003-recuperacao-hibrida-bm25-rrf.md](./docs/adr/0003-recuperacao-hibrida-bm25-rrf.md)

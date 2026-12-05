@@ -171,7 +171,14 @@ def test_chat_com_llm_mockado_via_app_state_preserva_evidencia() -> None:
         assert len(body["evidence"]) >= 1
 
 
-def test_chat_sem_evidencia_retorna_insufficient_evidence() -> None:
+def test_chat_sem_evidencia_retorna_insufficient_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    retriever = HybridRetriever(
+        chroma_persist_dir=REPO_ROOT / "backend" / "data" / "nao_existe",
+        corpus_chunks_path=CORPUS_PATH,
+    )
+    monkeypatch.setattr(routes, "_get_knowledge_retriever", lambda: retriever)
     with TestClient(app) as client:
         resp = client.post(
             "/api/v1/chat",

@@ -335,3 +335,41 @@ def test_degradacao_explicita_quando_embedder_falha_com_chroma_presente(
     assert len(warnings) == 1
     assert "bm25_only" in warnings[0].message
     assert "sentence_transformers" in warnings[0].message
+
+
+def test_corte_de_relevancia_vetorial_e_bm25_gera_insufficient_evidence(tmp_path: Path) -> None:
+    pytest.importorskip("chromadb")
+    from app.rag.pipeline import RagPipeline
+
+    chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+
+    # 1) Corte por max_vector_distance: distância máxima 0.01 descarta candidatos distantes no ramo vetorial
+    retriever_vec_strict = HybridRetriever(
+        chroma_persist_dir=idx_dir,
+        corpus_chunks_path=chunks_path,
+        kb_manifest_path=manifest_path,
+        max_vector_distance=0.01,
+    )
+    assert retriever_vec_strict.retrieve("receita bolo cenoura", top_k=3, mode="vector_filtered", scope="auto") == []
+
+    # 2) Corte por min_bm25_score: limiar alto descarta matches lexicais fracos no ramo BM25
+    retriever_bm25_strict = HybridRetriever(
+        chroma_persist_dir=tmp_path / "inexistente",
+        corpus_chunks_path=chunks_path,
+        min_bm25_score=50.0,
+    )
+    assert retriever_bm25_strict.retrieve("altura do monitor", top_k=3, mode="bm25_filtered", scope="general") == []
+
+    # 3) No RagPipeline, corte em ambos os ramos leva a mode="insufficient_evidence" e grounded=False
+    retriever_both_strict = HybridRetriever(
+        chroma_persist_dir=idx_dir,
+        corpus_chunks_path=chunks_path,
+        kb_manifest_path=manifest_path,
+        max_vector_distance=0.01,
+        min_bm25_score=50.0,
+    )
+    pipeline = RagPipeline(retriever=retriever_both_strict)
+    resp = pipeline.answer_question("qual a receita de bolo de cenoura?")
+    assert resp.mode == "insufficient_evidence"
+    assert resp.grounded is False
+    assert resp.evidence == []

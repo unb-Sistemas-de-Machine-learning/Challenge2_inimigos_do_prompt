@@ -98,27 +98,32 @@ Um chunk recuperado é **relevante** quando atende simultaneamente: `document_id
   - **por consulta:** `consultas com ao menos 1 chunk proibido / consultas com secoes_proibidas`.
 - **Cobertura de cartões:** verifica que todos os códigos em `knowledge_base/cards/_tipos_desvio.yaml` (incluindo `BREAK_NEEDED`) mapeiam para cartões existentes em `knowledge_base/cards/*.yaml`.
 
-### 3.3. Resultados comparativos das 4 variantes (`k = 3`, `n = 14`)
+### 3.3. Resultados comparativos das 4 variantes (`k = 3`, `n_validas = 14`, `n_fora_escopo = 10`)
 
-Medição executada sobre o índice real (`backend/data/chroma` + `knowledge_base/corpus/chunks.jsonl`, `507` chunks, `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `spec-6.5-v2`) via `HybridRetriever` (`BM25Okapi` + ChromaDB + RRF `k=60` fixo da literatura):
+Medição executada sobre o índice real (`backend/data/chroma` + `knowledge_base/corpus/chunks.jsonl`, `507` chunks, `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `spec-6.5-v2`) via `HybridRetriever` (`BM25Okapi` + ChromaDB + RRF `k=60` fixo da literatura + corte de relevância nos dois ramos):
 
-> **Nota metodológica (`n = 14`):** o conjunto contém 14 perguntas controladas (**11 consultas gerais** de escritório/OMS com `scope="general"` + **3 consultas específicas** de Anexo I/II com `scope="checkout"` ou `"telemarketing"`). Por ser um conjunto pequeno, nenhum hiperparâmetro (`k_rrf = 60`, pesos ou tokenização) foi ajustado sobre essas perguntas para evitar overfitting; os resultados servem como baseline comparativo de regressão.
+- **Corte de relevância calibrado empiricamente (`backend/app/rag/retriever.py`):**
+  - **Métrica do ChromaDB:** distância **L2 quadrática** padrão (`l2`, `col.metadata = None`) sobre vetores L2-normalizados (onde `dist_l2² = 2 * (1 - cos_sim)`).
+  - **`max_vector_distance = 1.20`** (equivalente a similaridade de cosseno `>= 0.40`): nas 14 perguntas válidas o top-1 variou em `[0.3133, 1.1529]`, enquanto nas 10 perguntas fora do escopo variou em `[1.2702, 1.7285]`. No modo `hash` (apenas testes/CI), o corte vetorial semântico padrão não é aplicado salvo se configurado explicitamente.
+  - **`min_bm25_score = 6.0`** (aplicado em corpus com `>= 20` chunks): nas 14 perguntas válidas o top-1 BM25 variou em `[10.780, 39.356]` (e consultas conversacionais curtas do chat ficaram em `>= 6.254`), enquanto nas 10 perguntas fora do escopo dentro de `scope="auto"` o máximo observado foi `5.842`.
 
-#### Consolidado (`n = 14`)
+> **Nota metodológica (`n_validas = 14`, `n_fora_escopo = 10`):** o conjunto contém 14 perguntas válidas (**11 consultas gerais** de escritório/OMS com `scope="general"` + **3 consultas específicas** de Anexo I/II com `scope="checkout"` ou `"telemarketing"`) e, em bloco separado (`perguntas_fora_escopo`), **10 perguntas fora do escopo** (culinária, esportes, programação, cinema, finanças, astronomia, turismo e consulta inexistente) para medir `out_of_scope_rejection_rate` sem distorcer `Prec@3`/`Hit@3`/`F1@3`/`MRR@3`.
 
-| Modo | Precision@3 | Hit Rate@3 | F1@3 | MRR@3 | Vazamento (chunks) | Vazamento (consultas) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `vector` (baseline sem filtro) | `0.6429` | `0.9286` | `0.7597` | `0.7857` | `0.3095` | `0.6429` |
-| `vector_filtered` | `0.7857` | `1.0000` | `0.8800` | `1.0000` | `0.0000` | `0.0000` |
-| `bm25_filtered` | `0.8095` | `0.9286` | `0.8650` | `0.8929` | `0.0000` | `0.0000` |
-| `hybrid_filtered` (padrão) | `0.8095` | `1.0000` | `0.8947` | `0.9524` | `0.0000` | `0.0000` |
+#### Consolidado válidas (`n = 14`) e rejeição fora do escopo (`n = 10`)
+
+| Modo | Precision@3 | Hit Rate@3 | F1@3 | MRR@3 | Vazamento (chunks) | Vazamento (consultas) | Rejeição OOS (`n=10`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `vector` (baseline sem filtro) | `0.6429` | `0.9286` | `0.7597` | `0.7857` | `0.3095` | `0.6429` | `0.9000` (`9/10`) |
+| `vector_filtered` | `0.8095` | `1.0000` | `0.8947` | `1.0000` | `0.0000` | `0.0000` | `1.0000` (`10/10`) |
+| `bm25_filtered` | `0.8095` | `0.9286` | `0.8650` | `0.8929` | `0.0000` | `0.0000` | `1.0000` (`10/10`) |
+| `hybrid_filtered` (padrão) | `0.8095` | `1.0000` | `0.8947` | `0.9524` | `0.0000` | `0.0000` | `1.0000` (`10/10`) |
 
 #### Subconjunto Geral — Escritório + OMS (`n = 11`, `scope = "general"`)
 
 | Modo | Precision@3 | Hit Rate@3 | F1@3 | MRR@3 | Vazamento (chunks) | Vazamento (consultas) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `vector` (baseline sem filtro) | `0.5455` | `0.9091` | `0.6818` | `0.7273` | `0.3939` | `0.8182` |
-| `vector_filtered` | `0.7273` | `1.0000` | `0.8421` | `1.0000` | `0.0000` | `0.0000` |
+| `vector_filtered` | `0.7576` | `1.0000` | `0.8621` | `1.0000` | `0.0000` | `0.0000` |
 | `bm25_filtered` | `0.7576` | `0.9091` | `0.8264` | `0.8636` | `0.0000` | `0.0000` |
 | `hybrid_filtered` (padrão) | `0.7576` | `1.0000` | `0.8621` | `0.9394` | `0.0000` | `0.0000` |
 

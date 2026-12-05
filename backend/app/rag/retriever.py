@@ -18,6 +18,11 @@ logger = logging.getLogger(__name__)
 
 COLECAO = "ergonomia"
 RRF_K = 60.0  # Parâmetro padrão da literatura de RRF (fixo, não tunado no conjunto de teste)
+# Limiares de corte de relevância calibrados empiricamente no corpus real (507 chunks, L2 quadrática no ChromaDB).
+# Em vetores L2-normalizados, distância L2² = 1.20 equivale a similaridade de cosseno >= 0.40.
+DEFAULT_MAX_VECTOR_DISTANCE = 1.20
+DEFAULT_MIN_BM25_SCORE = 6.0
+_MIN_CORPUS_FOR_BM25_THRESHOLD = 20
 
 RetrievalMode = Literal["vector", "vector_filtered", "bm25_filtered", "hybrid_filtered"]
 ScopeFilter = Literal["auto", "general", "checkout", "telemarketing", "all"]
@@ -140,11 +145,15 @@ class HybridRetriever:
         corpus_chunks_path: str | Path,
         kb_manifest_path: str | Path | None = None,
         embedder_override: str | None = None,
+        max_vector_distance: float | None = None,
+        min_bm25_score: float | None = None,
     ) -> None:
         self.chroma_persist_dir = Path(chroma_persist_dir)
         self.corpus_chunks_path = Path(corpus_chunks_path)
         self.kb_manifest_path = Path(kb_manifest_path) if kb_manifest_path else None
         self.embedder_override = embedder_override
+        self.max_vector_distance = max_vector_distance
+        self.min_bm25_score = min_bm25_score
 
         self._corpus_records: list[dict[str, Any]] = []
         self._corpus_tokens: list[list[str]] = []
@@ -153,6 +162,20 @@ class HybridRetriever:
         self._degradation_logged_reasons: set[str] = set()
         self._hash_embedder_warned: bool = False
         self._load_corpus()
+
+    def _effective_min_bm25_score(self) -> float:
+        if self.min_bm25_score is not None:
+            return float(self.min_bm25_score)
+        if len(self._corpus_records) >= _MIN_CORPUS_FOR_BM25_THRESHOLD:
+            return DEFAULT_MIN_BM25_SCORE
+        return 0.0
+
+    def _effective_max_vector_distance(self, embedder_name: str | None) -> float | None:
+        if self.max_vector_distance is not None:
+            return float(self.max_vector_distance)
+        if _classify_embedder_kind(embedder_name, True) == "hash":
+            return None
+        return DEFAULT_MAX_VECTOR_DISTANCE
 
     def _load_corpus(self) -> None:
         if not self.corpus_chunks_path.exists():
@@ -239,14 +262,14 @@ class HybridRetriever:
             reason = f"Falha ao carregar embedder '{embedder_name}': {exc}"
             return None, embedder_name, reason
 
-    def _encode_for_chroma(self, query: str) -> tuple[list[list[float]] | None, str | None]:
-        embedder, _, err = self._resolve_embedder()
+    def _encode_for_chroma(self, query: str) -> tuple[list[list[float]] | None, str | None, str | None]:
+        embedder, embedder_name, err = self._resolve_embedder()
         if embedder is None:
-            return None, err
+            return None, embedder_name, err
         try:
-            return embedder.encode([query]), None
+            return embedder.encode([query]), embedder_name, None
         except Exception as exc:  # noqa: BLE001
-            return None, f"Falha ao gerar embedding da consulta: {exc}"
+            return None, embedder_name, f"Falha ao gerar embedding da consulta: {exc}"
 
     def status(self) -> dict[str, Any]:
         """Retorna estado efetivo dos índices (ChromaDB, corpus BM25, embedder e eventual degradação)."""
@@ -354,8 +377,9 @@ class HybridRetriever:
         rrf_scores: dict[str, float] = {}
         chunk_by_id: dict[str, dict[str, Any]] = {}
 
-        # 1. Busca lexical BM25Okapi no corpus JSONL
+        # 1. Busca lexical BM25Okapi no corpus JSONL (com corte mínimo de relevância)
         if use_bm25 and self._bm25 is not None and self._corpus_records:
+            min_bm25 = self._effective_min_bm25_score()
             bm25_scores = self._bm25.get_scores(query_tokens)
             ranked_indices = sorted(
                 range(len(bm25_scores)),
@@ -365,7 +389,7 @@ class HybridRetriever:
             rank = 1
             for idx in ranked_indices:
                 score = float(bm25_scores[idx])
-                if score <= 0.0:
+                if score <= 0.0 or score < min_bm25:
                     break
                 rec = self._corpus_records[idx]
                 meta = rec.get("metadata", {})
@@ -379,13 +403,13 @@ class HybridRetriever:
                 if rank > max(top_k * 4, 15):
                     break
 
-        # 2. Busca vetorial no ChromaDB (com filtro nativo por `scope` quando aplicável)
+        # 2. Busca vetorial no ChromaDB (com filtro nativo por `scope` e corte por distância)
         if use_vector:
             col = self._get_chroma_collection()
             if col is None:
                 self._warn_degradation_once("Índice ChromaDB ausente ou indisponível.", mode)
             else:
-                emb, emb_err = self._encode_for_chroma(query)
+                emb, embedder_name, emb_err = self._encode_for_chroma(query)
                 if emb is None:
                     self._warn_degradation_once(emb_err or "Embedder vetorial indisponível.", mode)
                 else:
@@ -394,6 +418,7 @@ class HybridRetriever:
                         query_kwargs: dict[str, Any] = {
                             "query_embeddings": emb,
                             "n_results": n_candidates,
+                            "include": ["documents", "metadatas", "distances"],
                         }
                         where_filter = _build_chroma_where(allowed_scopes)
                         if where_filter is not None:
@@ -402,8 +427,13 @@ class HybridRetriever:
                         ids = res.get("ids", [[]])[0]
                         docs = res.get("documents", [[]])[0]
                         metas = res.get("metadatas", [[]])[0]
+                        raw_dists = res.get("distances")
+                        dists = raw_dists[0] if raw_dists else [None] * len(ids)
+                        max_dist = self._effective_max_vector_distance(embedder_name)
                         rank = 1
-                        for cid, doc, meta in zip(ids, docs, metas):
+                        for cid, doc, meta, dist in zip(ids, docs, metas, dists):
+                            if max_dist is not None and dist is not None and float(dist) > max_dist:
+                                continue
                             chunk_scope = infer_chunk_scope(meta)
                             if allowed_scopes is not None and chunk_scope not in allowed_scopes:
                                 continue

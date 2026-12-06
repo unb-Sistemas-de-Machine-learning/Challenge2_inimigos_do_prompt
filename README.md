@@ -83,6 +83,8 @@ Copie o arquivo de exemplo caso deseje habilitar a geração via Gemini:
 cp backend/.env.example backend/.env
 ```
 
+O backend carrega `backend/.env` na inicialização, se o arquivo existir. As variáveis do ambiente têm prioridade sobre os valores do arquivo.
+
 - Com `GEMINI_API_KEY` preenchida: o backend sintetiza respostas fundamentadas em modo `rag_llm` mantendo citações literais verificadas.
 - **Sem `GEMINI_API_KEY`:** o backend funciona normalmente em **modo extrativo/fallback** (`rag_extractive`), devolvendo trechos literais das fontes oficiais recuperadas.
 

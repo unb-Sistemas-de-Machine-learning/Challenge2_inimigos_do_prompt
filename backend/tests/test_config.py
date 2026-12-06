@@ -12,6 +12,7 @@ def test_settings_carrega_dotenv_e_resolve_chroma_relativo_ao_backend(
 ) -> None:
     for name in (
         "CHROMA_PERSIST_DIR",
+        "RAG_MANIFEST_PATH",
         "RAG_EMBEDDER",
         "GEMINI_API_KEY",
         "GEMINI_MODEL",
@@ -22,6 +23,7 @@ def test_settings_carrega_dotenv_e_resolve_chroma_relativo_ao_backend(
     env_file = tmp_path / ".env"
     env_file.write_text(
         "CHROMA_PERSIST_DIR=./custom/chroma\n"
+        "RAG_MANIFEST_PATH=./custom/manifest.json\n"
         "RAG_EMBEDDER=expected-model\n"
         "GEMINI_API_KEY=\n"
         "GEMINI_MODEL=local-model\n"
@@ -33,6 +35,7 @@ def test_settings_carrega_dotenv_e_resolve_chroma_relativo_ao_backend(
     settings = Settings(_env_file=env_file)
 
     assert settings.chroma_path == BACKEND_DIR / "custom" / "chroma"
+    assert settings.manifest_path == BACKEND_DIR / "custom" / "manifest.json"
     assert settings.rag_embedder == "expected-model"
     assert settings.gemini_api_key.get_secret_value() == ""
     assert settings.gemini_model == "local-model"

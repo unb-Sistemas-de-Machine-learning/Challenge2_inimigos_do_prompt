@@ -7,7 +7,7 @@ import unicodedata
 
 from fastapi import APIRouter, HTTPException, Request, status
 
-from app.core.config import CORPUS_CHUNKS_PATH, KB_MANIFEST_PATH, Settings
+from app.core.config import CORPUS_CHUNKS_PATH, Settings
 from app.llm.client import GeminiClient
 from app.rag.pipeline import RagPipeline
 from app.rag.retriever import HybridRetriever
@@ -96,7 +96,7 @@ def _get_knowledge_retriever() -> HybridRetriever:
     return HybridRetriever(
         chroma_persist_dir=settings.chroma_path,
         corpus_chunks_path=CORPUS_CHUNKS_PATH,
-        kb_manifest_path=KB_MANIFEST_PATH,
+        kb_manifest_path=settings.manifest_path,
         expected_embedder=settings.rag_embedder.strip() or None,
     )
 

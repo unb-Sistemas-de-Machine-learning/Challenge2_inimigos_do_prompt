@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     )
 
     chroma_persist_dir: str = DEFAULT_CHROMA_DIR
+    rag_manifest_path: str = ""
     rag_embedder: str = ""
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-2.5-flash"
@@ -29,3 +30,12 @@ class Settings(BaseSettings):
     def chroma_path(self) -> Path:
         path = Path(self.chroma_persist_dir or DEFAULT_CHROMA_DIR)
         return path if path.is_absolute() else (BACKEND_DIR / path).resolve()
+
+    @property
+    def manifest_path(self) -> Path | None:
+        if self.rag_manifest_path:
+            return (BACKEND_DIR / self.rag_manifest_path).resolve()
+        default_index = (BACKEND_DIR / DEFAULT_CHROMA_DIR).resolve()
+        if self.rag_embedder.strip() and self.chroma_path.resolve() != default_index:
+            return None
+        return KB_MANIFEST_PATH

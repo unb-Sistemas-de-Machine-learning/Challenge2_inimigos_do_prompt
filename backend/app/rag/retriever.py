@@ -205,14 +205,15 @@ class HybridRetriever:
         if self.kb_manifest_path:
             candidates.append(self.kb_manifest_path)
         sibling = self.corpus_chunks_path.parent / "manifest.json"
-        if sibling not in candidates:
+        if not self.expected_embedder and sibling not in candidates:
             candidates.append(sibling)
         for path in candidates:
-            if path.exists():
-                try:
-                    return json.loads(path.read_text(encoding="utf-8"))
-                except json.JSONDecodeError:
-                    continue
+            try:
+                manifest = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(manifest, dict) and isinstance(manifest.get("parametros"), dict):
+                return manifest
         return {}
 
     def _get_chroma_collection(self):
@@ -246,11 +247,18 @@ class HybridRetriever:
     def _resolve_embedder(self) -> tuple[Any | None, str | None, str | None]:
         """Carrega o embedder configurado (com cache) e retorna (embedder, nome, erro)."""
         manifest_embedder = self._read_manifest().get("parametros", {}).get("embedder")
+        if not isinstance(manifest_embedder, str):
+            manifest_embedder = None
+        if self.expected_embedder and not manifest_embedder:
+            return (
+                None,
+                None,
+                "RAG_EMBEDDER exige um manifesto válido do índice; verifique RAG_MANIFEST_PATH.",
+            )
         if self.expected_embedder and self.expected_embedder != manifest_embedder:
-            recorded = manifest_embedder or "ausente"
             reason = (
                 f"Embedder esperado (RAG_EMBEDDER={self.expected_embedder}) "
-                f"diverge do manifesto do índice ({recorded})."
+                f"diverge do manifesto do índice ({manifest_embedder})."
             )
             return None, manifest_embedder, reason
 
@@ -295,7 +303,8 @@ class HybridRetriever:
         corpus_count = len(self._corpus_records)
         params = self._read_manifest().get("parametros", {})
         metadata_schema = params.get("metadata_schema")
-        embedder_name = self.embedder_override or params.get("embedder")
+        configured_name = self.embedder_override or params.get("embedder")
+        embedder_name = configured_name if isinstance(configured_name, str) else None
         embedder_loaded = False
         embedder_kind: Literal["semantic", "hash", "none"] = "none"
         degraded_reason: str | None = None
@@ -353,7 +362,7 @@ class HybridRetriever:
             "chroma_chunks": chroma_count,
             "corpus_chunks": corpus_count,
             "retrieval_mode": mode,
-            "metadata_schema": metadata_schema,
+            "metadata_schema": metadata_schema if isinstance(metadata_schema, str) else None,
             "embedder": embedder_name,
             "embedder_kind": embedder_kind,
             "embedder_loaded": embedder_loaded,

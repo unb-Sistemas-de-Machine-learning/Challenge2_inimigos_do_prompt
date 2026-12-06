@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     )
 
     chroma_persist_dir: str = DEFAULT_CHROMA_DIR
+    rag_embedder: str = ""
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-2.5-flash"
     allowed_origins: str = "http://localhost:5173,http://localhost:8000"

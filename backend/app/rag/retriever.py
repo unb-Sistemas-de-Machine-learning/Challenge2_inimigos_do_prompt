@@ -108,15 +108,17 @@ class RetrievedChunk:
     text: str
     score: float
     scope: str = "general"
+    url: str | None = None
 
-    def to_evidence_item(self) -> EvidenceItem:
+    def to_evidence_item(self, *, exact_quote: str | None = None) -> EvidenceItem:
         """Converte o chunk recuperado para EvidenceItem com `exact_quote` literal."""
         return EvidenceItem(
             document_id=self.document_id,
             source=self.source,
             section=self.section,
             page=self.page,
-            exact_quote=self.text,
+            url=self.url,
+            exact_quote=self.text if exact_quote is None else exact_quote,
         )
 
 
@@ -147,11 +149,14 @@ class HybridRetriever:
         embedder_override: str | None = None,
         max_vector_distance: float | None = None,
         min_bm25_score: float | None = None,
+        *,
+        expected_embedder: str | None = None,
     ) -> None:
         self.chroma_persist_dir = Path(chroma_persist_dir)
         self.corpus_chunks_path = Path(corpus_chunks_path)
         self.kb_manifest_path = Path(kb_manifest_path) if kb_manifest_path else None
         self.embedder_override = embedder_override
+        self.expected_embedder = expected_embedder
         self.max_vector_distance = max_vector_distance
         self.min_bm25_score = min_bm25_score
 
@@ -240,10 +245,16 @@ class HybridRetriever:
 
     def _resolve_embedder(self) -> tuple[Any | None, str | None, str | None]:
         """Carrega o embedder configurado (com cache) e retorna (embedder, nome, erro)."""
-        embedder_name = self.embedder_override
-        if not embedder_name:
-            manifest = self._read_manifest()
-            embedder_name = manifest.get("parametros", {}).get("embedder") or None
+        manifest_embedder = self._read_manifest().get("parametros", {}).get("embedder")
+        if self.expected_embedder and self.expected_embedder != manifest_embedder:
+            recorded = manifest_embedder or "ausente"
+            reason = (
+                f"Embedder esperado (RAG_EMBEDDER={self.expected_embedder}) "
+                f"diverge do manifesto do índice ({recorded})."
+            )
+            return None, manifest_embedder, reason
+
+        embedder_name = self.expected_embedder or self.embedder_override or manifest_embedder
         if not embedder_name:
             return None, None, "Nenhum embedder configurado no manifesto ou override."
         if self._embedder_cache is not None and self._embedder_cache[0] == embedder_name:
@@ -459,6 +470,7 @@ class HybridRetriever:
             meta = rec.get("metadata", {})
             raw_page = meta.get("page")
             page = int(raw_page) if isinstance(raw_page, (int, float)) else None
+            raw_url = meta.get("url")
             results.append(
                 RetrievedChunk(
                     chunk_id=cid,
@@ -469,6 +481,7 @@ class HybridRetriever:
                     text=str(rec.get("text", "")),
                     score=round(rrf_scores[cid], 6),
                     scope=infer_chunk_scope(meta),
+                    url=raw_url if isinstance(raw_url, str) and raw_url else None,
                 )
             )
         return results

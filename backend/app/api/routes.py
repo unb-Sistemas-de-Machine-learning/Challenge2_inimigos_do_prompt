@@ -92,10 +92,12 @@ _FALLBACK_REFUSAL_MESSAGE = (
 
 
 def _get_knowledge_retriever() -> HybridRetriever:
+    settings = Settings()
     return HybridRetriever(
-        chroma_persist_dir=Settings().chroma_path,
+        chroma_persist_dir=settings.chroma_path,
         corpus_chunks_path=CORPUS_CHUNKS_PATH,
         kb_manifest_path=KB_MANIFEST_PATH,
+        expected_embedder=settings.rag_embedder.strip() or None,
     )
 
 

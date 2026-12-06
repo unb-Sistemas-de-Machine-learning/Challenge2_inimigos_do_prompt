@@ -10,12 +10,19 @@ from app.core.config import BACKEND_DIR, Settings
 def test_settings_carrega_dotenv_e_resolve_chroma_relativo_ao_backend(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    for name in ("CHROMA_PERSIST_DIR", "GEMINI_API_KEY", "GEMINI_MODEL", "ALLOWED_ORIGINS"):
+    for name in (
+        "CHROMA_PERSIST_DIR",
+        "RAG_EMBEDDER",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "ALLOWED_ORIGINS",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
     env_file = tmp_path / ".env"
     env_file.write_text(
         "CHROMA_PERSIST_DIR=./custom/chroma\n"
+        "RAG_EMBEDDER=expected-model\n"
         "GEMINI_API_KEY=\n"
         "GEMINI_MODEL=local-model\n"
         "ALLOWED_ORIGINS=https://ergoai.example\n"
@@ -26,6 +33,7 @@ def test_settings_carrega_dotenv_e_resolve_chroma_relativo_ao_backend(
     settings = Settings(_env_file=env_file)
 
     assert settings.chroma_path == BACKEND_DIR / "custom" / "chroma"
+    assert settings.rag_embedder == "expected-model"
     assert settings.gemini_api_key.get_secret_value() == ""
     assert settings.gemini_model == "local-model"
     assert settings.allowed_origins == "https://ergoai.example"

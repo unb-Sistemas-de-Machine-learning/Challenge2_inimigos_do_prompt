@@ -137,6 +137,7 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
         chroma_persist_dir=idx_dir,
         corpus_chunks_path=chunks_path,
         kb_manifest_path=manifest_path,
+        expected_embedder="hash",
     )
 
     # 1) vector (sem filtro) pode retornar chunks de qualquer escopo
@@ -148,12 +149,14 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
     res_vec_f = retriever.retrieve("altura do monitor", top_k=4, mode="vector_filtered", scope="general")
     assert len(res_vec_f) >= 1
     assert all(c.scope == "general" for c in res_vec_f)
+    assert all(c.url in {"https://example.org/nr17", "https://example.org/oms2020"} for c in res_vec_f)
 
     # 3) bm25_filtered com scope="general" retorna o chunk geral da NR-17 e bloqueia anexos
     res_bm25_f = retriever.retrieve("altura do monitor", top_k=3, mode="bm25_filtered", scope="general")
     assert len(res_bm25_f) == 1
     assert res_bm25_f[0].chunk_id == "nr17-geral-1"
     assert res_bm25_f[0].scope == "general"
+    assert res_bm25_f[0].url == "https://example.org/nr17"
 
     # 4) hybrid_filtered combina BM25 + ChromaDB via RRF mantendo filtro de escopo
     res_hyb = retriever.retrieve("altura do monitor", top_k=3, mode="hybrid_filtered", scope="general")
@@ -178,6 +181,30 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
     assert all(isinstance(ev, EvidenceItem) for ev in evidencias)
     assert evidencias[0].document_id == "nr17"
     assert evidencias[0].exact_quote == res_hyb[0].text
+    assert evidencias[0].url == "https://example.org/nr17"
+
+
+def test_modelo_divergente_do_manifesto_desativa_busca_vetorial(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("chromadb")
+    chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+    monkeypatch.setenv("RAG_EMBEDDER", "outro-modelo")
+    monkeypatch.setenv("CHROMA_PERSIST_DIR", str(idx_dir))
+    monkeypatch.setattr(routes, "CORPUS_CHUNKS_PATH", chunks_path)
+    monkeypatch.setattr(routes, "KB_MANIFEST_PATH", manifest_path)
+
+    retriever = routes._get_knowledge_retriever()
+    status = retriever.status()
+
+    assert status["retrieval_mode"] == "bm25_only"
+    assert status["embedder"] == "hash"
+    assert "diverge do manifesto" in status["degraded_reason"]
+    assert retriever.retrieve("altura do monitor", mode="vector_filtered") == []
+    assert retriever.retrieve("altura do monitor") == retriever.retrieve(
+        "altura do monitor", mode="bm25_filtered",
+    )
 
 
 def test_endpoint_knowledge_status_reflete_estado_real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

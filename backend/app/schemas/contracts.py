@@ -34,6 +34,7 @@ class EvidenceItem(BaseModel):
     source: str
     section: str | None = None
     page: int | None = None
+    url: str | None = None
     exact_quote: str
 
 

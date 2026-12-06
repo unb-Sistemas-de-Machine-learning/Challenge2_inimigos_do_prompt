@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALERT_MODE_STORAGE_KEY,
   NOTIFY_COOLDOWN_MS,
   NOTIFY_PERSISTENCE_MS,
   buildDeviationNotification,
+  getActiveTopPopupDeviation,
+  loadAlertMode,
+  saveAlertMode,
   shouldNotifyDeviation,
 } from './monitorNotifications';
 
 const base = {
+  alertMode: 'popup' as const,
   notificationsEnabled: true,
   permission: 'granted' as const,
   label: 'FORWARD_HEAD' as const,
@@ -17,8 +22,12 @@ const base = {
 };
 
 describe('monitorNotifications helpers', () => {
-  it('notifica desvio persistente com aba oculta e permissão concedida', () => {
+  it('notifica desvio persistente com aba oculta, modo popup e permissão concedida', () => {
     expect(shouldNotifyDeviation(base)).toBe(true);
+  });
+
+  it('não notifica no modo miniatura (pip)', () => {
+    expect(shouldNotifyDeviation({ ...base, alertMode: 'pip' })).toBe(false);
   });
 
   it('não notifica antes da persistência mínima', () => {
@@ -62,5 +71,64 @@ describe('monitorNotifications helpers', () => {
     expect(n.tag).toBe('ergoai-TOO_CLOSE');
     expect(n.body.length).toBeLessThanOrEqual(180);
     expect(n.body.length).toBeGreaterThan(0);
+  });
+
+  it('seleciona o desvio do pop-up no topo respeitando modo, alertas e dispensas', () => {
+    expect(
+      getActiveTopPopupDeviation({
+        alertMode: 'pip',
+        ragAlertsEnabled: true,
+        activeAlerts: ['FORWARD_HEAD'],
+        dismissedDeviations: new Set(),
+      }),
+    ).toBeNull();
+
+    expect(
+      getActiveTopPopupDeviation({
+        alertMode: 'popup',
+        ragAlertsEnabled: false,
+        activeAlerts: ['FORWARD_HEAD'],
+        dismissedDeviations: new Set(),
+      }),
+    ).toBeNull();
+
+    expect(
+      getActiveTopPopupDeviation({
+        alertMode: 'popup',
+        ragAlertsEnabled: true,
+        activeAlerts: ['FORWARD_HEAD', 'TOO_CLOSE'],
+        dismissedDeviations: new Set(),
+        prolongedAbsence: true,
+      }),
+    ).toBeNull();
+
+    expect(
+      getActiveTopPopupDeviation({
+        alertMode: 'popup',
+        ragAlertsEnabled: true,
+        activeAlerts: ['FORWARD_HEAD', 'TOO_CLOSE'],
+        dismissedDeviations: new Set(['FORWARD_HEAD']),
+      }),
+    ).toBe('TOO_CLOSE');
+  });
+
+  it('persiste e carrega o modo de alerta com fallback seguro para pip', () => {
+    const store = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+      },
+    });
+
+    expect(loadAlertMode()).toBe('pip');
+    saveAlertMode('popup');
+    expect(store.get(ALERT_MODE_STORAGE_KEY)).toBe('popup');
+    expect(loadAlertMode()).toBe('popup');
+    store.set(ALERT_MODE_STORAGE_KEY, 'invalido');
+    expect(loadAlertMode()).toBe('pip');
   });
 });

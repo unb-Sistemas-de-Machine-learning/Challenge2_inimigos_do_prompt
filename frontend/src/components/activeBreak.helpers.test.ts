@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_BREAK_STEPS,
   BREAK_DURATION_OPTIONS_MINUTES,
+  BREAK_NOTIFY_COOLDOWN_MS,
+  buildBreakDueNotification,
   formatCountdown,
   formatMinutesLabel,
   getActiveBreakStepIndex,
   getBreakProgress,
   getSecondsUntilNextBreak,
   isBreakDue,
+  shouldNotifyBreakDue,
 } from './activeBreak.helpers';
 
 describe('activeBreak.helpers', () => {
@@ -44,5 +47,38 @@ describe('activeBreak.helpers', () => {
     expect(isBreakDue(45 * 60, 45)).toBe(true);
     expect(isBreakDue(45 * 60, 45, 10 * 60)).toBe(false);
     expect(isBreakDue(55 * 60, 45, 10 * 60)).toBe(true);
+  });
+
+  it('decide notificação de pausa em segundo plano respeitando modo, permissão e cooldown', () => {
+    const base = {
+      alertMode: 'popup' as const,
+      permission: 'granted' as const,
+      breakDue: true,
+      pageHidden: true,
+      lastNotifiedAtMs: undefined,
+      nowMs: 500_000,
+    };
+    expect(shouldNotifyBreakDue(base)).toBe(true);
+    expect(shouldNotifyBreakDue({ ...base, alertMode: 'pip' })).toBe(false);
+    expect(shouldNotifyBreakDue({ ...base, pageHidden: false })).toBe(false);
+    expect(shouldNotifyBreakDue({ ...base, breakDue: false })).toBe(false);
+    expect(
+      shouldNotifyBreakDue({
+        ...base,
+        lastNotifiedAtMs: 500_000,
+        nowMs: 500_000 + BREAK_NOTIFY_COOLDOWN_MS - 1,
+      }),
+    ).toBe(false);
+    expect(
+      shouldNotifyBreakDue({
+        ...base,
+        lastNotifiedAtMs: 500_000,
+        nowMs: 500_000 + BREAK_NOTIFY_COOLDOWN_MS,
+      }),
+    ).toBe(true);
+
+    const n = buildBreakDueNotification(45);
+    expect(n.tag).toBe('ergoai-break-due');
+    expect(n.body).toContain('45 min');
   });
 });

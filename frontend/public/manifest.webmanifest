@@ -1,0 +1,16 @@
+{
+  "name": "ErgoAI — Monitoramento Postural Inteligente",
+  "short_name": "ErgoAI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FF6B4A",
+  "icons": [
+    {
+      "src": "/assets/img/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -79,6 +79,7 @@ export interface EvidenceItem {
   source: string;
   section?: string;
   page?: number;
+  url?: string | null;
   exact_quote: string;
 }
 

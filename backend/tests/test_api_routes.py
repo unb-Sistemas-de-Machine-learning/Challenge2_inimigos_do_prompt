@@ -20,12 +20,28 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CORPUS_PATH = REPO_ROOT / "knowledge_base" / "corpus" / "chunks.jsonl"
 
 
-def _load_corpus_texts() -> list[str]:
+def _load_corpus() -> list[dict]:
     return [
-        json.loads(line)["text"]
+        json.loads(line)
         for line in CORPUS_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def _assert_evidence_matches_corpus(evidence: list[dict]) -> None:
+    corpus = _load_corpus()
+    assert evidence
+    for item in evidence:
+        assert item["exact_quote"]
+        assert item["url"]
+        assert any(
+            item["exact_quote"] in chunk["text"]
+            and all(
+                item[key] == chunk["metadata"][key]
+                for key in ("document_id", "source", "section", "page", "url")
+            )
+            for chunk in corpus
+        )
 
 
 def _make_posture_payload(label: str = "FORWARD_HEAD", confidence: float = 0.88) -> dict:
@@ -59,7 +75,6 @@ def test_lifespan_inicializa_retriever_e_rag_pipeline() -> None:
 
 @pytest.mark.parametrize("label", ["FORWARD_HEAD", "TOO_CLOSE", "SHOULDER_TILT"])
 def test_recommendations_retorna_evidencia_literal_e_seguranca(label: str) -> None:
-    corpus_texts = _load_corpus_texts()
     with TestClient(app) as client:
         resp = client.post("/api/v1/recommendations", json=_make_posture_payload(label=label))
         assert resp.status_code == 200
@@ -70,10 +85,7 @@ def test_recommendations_retorna_evidencia_literal_e_seguranca(label: str) -> No
         assert body["safety"]["evidence_verified"] is True
         assert body["safety"]["requires_professional"] is False
         assert body["mode"] in {"rag_llm", "rag_extractive"}
-        assert len(body["evidence"]) >= 1
-        for ev in body["evidence"]:
-            assert ev["exact_quote"]
-            assert any(ev["exact_quote"] in full_text for full_text in corpus_texts)
+        _assert_evidence_matches_corpus(body["evidence"])
 
 
 def test_recommendations_rejeita_payload_invalido() -> None:
@@ -85,7 +97,6 @@ def test_recommendations_rejeita_payload_invalido() -> None:
 
 
 def test_chat_responde_duvida_ergonomica_com_citacoes_literais() -> None:
-    corpus_texts = _load_corpus_texts()
     with TestClient(app) as client:
         resp = client.post(
             "/api/v1/chat",
@@ -101,10 +112,7 @@ def test_chat_responde_duvida_ergonomica_com_citacoes_literais() -> None:
         assert body["safety"]["approved"] is True
         assert body["safety"]["evidence_verified"] is True
         assert body["safety"]["requires_professional"] is False
-        assert len(body["evidence"]) >= 1
-        for ev in body["evidence"]:
-            assert ev["exact_quote"]
-            assert any(ev["exact_quote"] in full_text for full_text in corpus_texts)
+        _assert_evidence_matches_corpus(body["evidence"])
 
 
 @pytest.mark.parametrize(
@@ -168,7 +176,7 @@ def test_chat_com_llm_mockado_via_app_state_preserva_evidencia() -> None:
         assert body["grounded"] is True
         assert "[nr17]" in body["answer"]
         assert body["safety"]["approved"] is True
-        assert len(body["evidence"]) >= 1
+        _assert_evidence_matches_corpus(body["evidence"])
 
 
 def test_chat_sem_evidencia_retorna_insufficient_evidence(

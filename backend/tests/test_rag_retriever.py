@@ -137,6 +137,7 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
         chroma_persist_dir=idx_dir,
         corpus_chunks_path=chunks_path,
         kb_manifest_path=manifest_path,
+        expected_embedder="hash",
     )
 
     # 1) vector (sem filtro) pode retornar chunks de qualquer escopo
@@ -148,12 +149,14 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
     res_vec_f = retriever.retrieve("altura do monitor", top_k=4, mode="vector_filtered", scope="general")
     assert len(res_vec_f) >= 1
     assert all(c.scope == "general" for c in res_vec_f)
+    assert all(c.url in {"https://example.org/nr17", "https://example.org/oms2020"} for c in res_vec_f)
 
     # 3) bm25_filtered com scope="general" retorna o chunk geral da NR-17 e bloqueia anexos
     res_bm25_f = retriever.retrieve("altura do monitor", top_k=3, mode="bm25_filtered", scope="general")
     assert len(res_bm25_f) == 1
     assert res_bm25_f[0].chunk_id == "nr17-geral-1"
     assert res_bm25_f[0].scope == "general"
+    assert res_bm25_f[0].url == "https://example.org/nr17"
 
     # 4) hybrid_filtered combina BM25 + ChromaDB via RRF mantendo filtro de escopo
     res_hyb = retriever.retrieve("altura do monitor", top_k=3, mode="hybrid_filtered", scope="general")
@@ -178,6 +181,62 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
     assert all(isinstance(ev, EvidenceItem) for ev in evidencias)
     assert evidencias[0].document_id == "nr17"
     assert evidencias[0].exact_quote == res_hyb[0].text
+    assert evidencias[0].url == "https://example.org/nr17"
+
+
+@pytest.mark.parametrize(
+    ("expected_embedder", "manifest_override", "reason"),
+    [
+        ("hash", "valid", None),
+        ("", "valid", None),
+        ("outro-modelo", "valid", "diverge do manifesto"),
+        ("hash", None, "Manifesto do índice ausente ou inválido"),
+        ("hash", "invalid", "Manifesto do índice ausente ou inválido"),
+        ("", "missing", "Manifesto do índice ausente ou inválido"),
+        ("", "invalid", "Manifesto do índice ausente ou inválido"),
+    ],
+)
+def test_api_valida_embedder_com_o_manifesto_do_indice_personalizado(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    expected_embedder: str,
+    manifest_override: str | None,
+    reason: str | None,
+) -> None:
+    pytest.importorskip("chromadb")
+    chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+    # O manifesto do corpus existe, mas só pode servir de fallback no fluxo padrão.
+    (chunks_path.parent / "manifest.json").write_text(
+        manifest_path.read_text(encoding="utf-8"), encoding="utf-8",
+    )
+    monkeypatch.setenv("RAG_EMBEDDER", expected_embedder)
+    monkeypatch.setenv("CHROMA_PERSIST_DIR", str(idx_dir))
+    monkeypatch.setenv("RAG_MANIFEST_PATH", str(manifest_path) if manifest_override else "")
+    if manifest_override == "invalid":
+        manifest_path.write_text('{"parametros": []}', encoding="utf-8")
+    elif manifest_override == "missing":
+        manifest_path.unlink()
+    monkeypatch.setattr(routes, "CORPUS_CHUNKS_PATH", chunks_path)
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/knowledge/status")
+        retriever = app.state.retriever
+        vector_hits = retriever.retrieve("altura do monitor", mode="vector_filtered")
+        hits = retriever.retrieve("altura do monitor")
+        bm25_hits = retriever.retrieve("altura do monitor", mode="bm25_filtered")
+
+    assert response.status_code == 200
+    status = response.json()
+    if reason is None:
+        assert status["retrieval_mode"] == "hybrid_chroma_bm25"
+        assert status["embedder"] == "hash"
+        assert vector_hits
+        assert hits[0].score > bm25_hits[0].score
+    else:
+        assert status["retrieval_mode"] == "bm25_only"
+        assert reason in status["degraded_reason"]
+        assert vector_hits == []
+        assert hits == bm25_hits
 
 
 def test_endpoint_knowledge_status_reflete_estado_real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

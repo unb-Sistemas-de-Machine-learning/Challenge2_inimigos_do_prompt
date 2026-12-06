@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -56,11 +57,13 @@ def test_rag_nao_vaza_anexos_em_consulta_geral() -> None:
 
 
 def test_rag_recusa_quando_nao_ha_evidencia() -> None:
-    pipeline = RagPipeline(retriever=_make_retriever())
+    llm_client = Mock(spec=GeminiClient)
+    pipeline = RagPipeline(retriever=_make_retriever(), llm_client=llm_client)
     resp = pipeline.answer_question("xyzzyxwq receita culinária inexistente", top_k=3)
     assert resp.grounded is False
     assert resp.mode == "insufficient_evidence"
     assert resp.evidence == []
+    llm_client.generate_grounded_answer.assert_not_called()
 
 
 def test_rag_com_llm_mockado_preserva_evidencia_literal() -> None:

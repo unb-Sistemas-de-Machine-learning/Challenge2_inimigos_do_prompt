@@ -63,15 +63,7 @@ def _build_evidence(chunks: list[RetrievedChunk], query: str) -> list[EvidenceIt
         quote = extract_literal_quote(chunk.text, query)
         if not quote or quote not in chunk.text:
             continue
-        evidence.append(
-            EvidenceItem(
-                document_id=chunk.document_id,
-                source=chunk.source,
-                section=chunk.section,
-                page=chunk.page,
-                exact_quote=quote,
-            )
-        )
+        evidence.append(chunk.to_evidence_item(exact_quote=quote))
     return evidence
 
 

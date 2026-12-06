@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, status
 
+from app.core.config import CORPUS_CHUNKS_PATH, Settings
 from app.llm.client import GeminiClient
 from app.rag.pipeline import RagPipeline
 from app.rag.retriever import HybridRetriever
@@ -21,11 +20,6 @@ from app.schemas.contracts import (
     RecommendationResponse,
     SafetyDecision,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_CHROMA_DIR = REPO_ROOT / "backend" / "data" / "chroma"
-DEFAULT_CORPUS_CHUNKS = REPO_ROOT / "knowledge_base" / "corpus" / "chunks.jsonl"
-DEFAULT_MANIFEST = REPO_ROOT / "knowledge_base" / "processed" / "manifest.json"
 
 router = APIRouter(prefix="/api/v1", tags=["ergoai"])
 
@@ -98,17 +92,13 @@ _FALLBACK_REFUSAL_MESSAGE = (
 
 
 def _get_knowledge_retriever() -> HybridRetriever:
-    chroma_env = os.getenv("CHROMA_PERSIST_DIR")
-    if chroma_env:
-        chroma_path = Path(chroma_env)
-        if not chroma_path.is_absolute():
-            chroma_path = (REPO_ROOT / "backend" / chroma_path).resolve()
-    else:
-        chroma_path = DEFAULT_CHROMA_DIR
+    settings = Settings()
     return HybridRetriever(
-        chroma_persist_dir=chroma_path,
-        corpus_chunks_path=DEFAULT_CORPUS_CHUNKS,
-        kb_manifest_path=DEFAULT_MANIFEST,
+        chroma_persist_dir=settings.chroma_path,
+        corpus_chunks_path=CORPUS_CHUNKS_PATH,
+        kb_manifest_path=settings.manifest_path,
+        expected_embedder=settings.rag_embedder.strip() or None,
+        require_index_manifest=bool(settings.rag_manifest_path),
     )
 
 
@@ -116,11 +106,12 @@ _DEFAULT_KNOWLEDGE_RETRIEVER_FN = _get_knowledge_retriever
 
 
 def build_rag_pipeline(retriever: HybridRetriever | None = None) -> RagPipeline:
-    """Instancia o RagPipeline com o GeminiClient configurado por variáveis de ambiente."""
+    """Instancia o RagPipeline com a configuração local do Gemini."""
     resolved_retriever = retriever or _get_knowledge_retriever()
+    settings = Settings()
     llm_client = GeminiClient(
-        api_key=os.getenv("GEMINI_API_KEY", ""),
-        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        api_key=settings.gemini_api_key.get_secret_value(),
+        model=settings.gemini_model,
     )
     return RagPipeline(retriever=resolved_retriever, llm_client=llm_client)
 

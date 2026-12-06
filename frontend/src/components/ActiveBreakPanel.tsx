@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import stepStandUpImg from '../../assets/img/Levante-se e afaste-se da tela.jpg';
+import stepEyeRestImg from '../../assets/img/Descanso visual.jpg';
+import stepMobilityImg from '../../assets/img/Mobilidade suave de ombros e punhos.jpg';
+import stepHydrateImg from '../../assets/img/Hidrate-se e retorne alinhado.jpg';
 import { KNOWLEDGE_CARDS } from '../data/knowledgeCards';
 import {
   ACTIVE_BREAK_STEPS,
@@ -12,6 +16,13 @@ import {
   playBreakCompleteChime,
   type BreakDurationMinutes,
 } from './activeBreak.helpers';
+
+const ACTIVE_BREAK_STEP_IMAGES: Record<string, string> = {
+  'stand-up': stepStandUpImg,
+  'eye-rest': stepEyeRestImg,
+  'gentle-mobility': stepMobilityImg,
+  'hydrate-return': stepHydrateImg,
+};
 
 interface ActiveBreakPanelProps {
   activeSeatedSeconds: number;
@@ -203,11 +214,27 @@ export function ActiveBreakPanel({
               : idx === activeStepIndex
                 ? 'current'
                 : 'pending';
+          const stepImg = ACTIVE_BREAK_STEP_IMAGES[step.id];
           return (
             <div key={step.id} className={`active-break-step step-${state}`}>
-              <span className="active-break-step-icon" aria-hidden="true">
-                {state === 'done' ? '✓' : step.icon}
-              </span>
+              <div className="active-break-step-media">
+                {stepImg ? (
+                  <img
+                    src={stepImg}
+                    alt={step.title}
+                    className="active-break-step-img"
+                  />
+                ) : (
+                  <span className="active-break-step-icon" aria-hidden="true">
+                    {step.icon}
+                  </span>
+                )}
+                {state === 'done' && (
+                  <span className="active-break-step-done-badge" aria-label="Concluído">
+                    ✓
+                  </span>
+                )}
+              </div>
               <div>
                 <strong>{step.title}</strong>
                 <p>{step.instruction}</p>

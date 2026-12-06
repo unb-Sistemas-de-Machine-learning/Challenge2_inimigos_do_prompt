@@ -217,14 +217,121 @@ export function LandingPage({ onStartMonitoring }: LandingPageProps) {
         </div>
       </section>
 
+      <section id="rag" className="landing-rag-section">
+        <div className="landing-section-inner">
+          <div className="landing-section-head">
+            <span className="calib-pill landing-pill-coral">Base Oficial · NR-17 + OMS 2020</span>
+            <h2>RAG &amp; Dicas fundamentadas com citações reais</h2>
+            <p>
+              Em vez de respostas genéricas, o ErgoAI combina busca híbrida sobre a
+              Norma Regulamentadora 17 e as diretrizes da OMS (2020) com cartões locais
+              validados e guardrail clínico — sem inventar fontes nem fazer diagnósticos.
+            </p>
+          </div>
+
+          <div className="landing-cards-grid">
+            <article className="landing-info-card">
+              <span className="landing-card-tag">Rastreabilidade</span>
+              <h3>Citações literais da norma</h3>
+              <p>
+                Cada recomendação exibe documento, seção e página verificados
+                (como itens 17.6, 17.7 e recomendações de pausas ativas da OMS).
+              </p>
+            </article>
+
+            <article className="landing-info-card">
+              <span className="landing-card-tag">Chat RAG + Alertas</span>
+              <h3>Tire dúvidas ou receba no monitor</h3>
+              <p>
+                Pergunte na aba <strong>Chat RAG</strong> sobre altura de tela, pausas e
+                mobiliário, ou receba orientações no <strong>Pop-up no topo</strong> e na{' '}
+                <strong>Miniatura (PiP)</strong>.
+              </p>
+            </article>
+
+            <article className="landing-info-card">
+              <span className="landing-card-tag">Offline &amp; Seguro</span>
+              <h3>Cartões validados + Guardrail</h3>
+              <p>
+                Mesmo sem conexão com a API, 8 cartões ergonômicos funcionam localmente.
+                Pedidos médicos ou clínicos são recusados com segurança.
+              </p>
+            </article>
+          </div>
+
+          <div className="landing-section-cta">
+            <button
+              type="button"
+              className="btn-ink btn-primary"
+              onClick={onStartMonitoring}
+            >
+              Explorar Monitor e Chat RAG
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="setup" className="landing-setup-section">
+        <div className="landing-section-inner">
+          <div className="landing-section-head">
+            <span className="calib-pill">Setup · Notebook e Monitor Externo</span>
+            <h2>Adaptado ao seu ambiente de trabalho</h2>
+            <p>
+              Roda direto no navegador, sem instalar nada, com perfis separados para
+              diferentes posições de câmera e escolha flexível de alertas.
+            </p>
+          </div>
+
+          <div className="landing-cards-grid">
+            <article className="landing-info-card landing-info-card-warm">
+              <span className="landing-card-tag">2 Perfis Salvos</span>
+              <h3>Notebook e Monitor Externo</h3>
+              <p>
+                Grave uma referência para a webcam integrada do notebook e outra para
+                a câmera de topo do monitor externo, alternando em 1 clique.
+              </p>
+            </article>
+
+            <article className="landing-info-card landing-info-card-warm">
+              <span className="landing-card-tag">Alertas sob medida</span>
+              <h3>Miniatura (PiP) ou Pop-up no topo</h3>
+              <p>
+                Acompanhe sua postura pela janela flutuante Picture-in-Picture ou
+                receba pop-ups no topo e notificações do sistema em outras abas.
+              </p>
+            </article>
+
+            <article className="landing-info-card landing-info-card-warm">
+              <span className="landing-card-tag">Privacidade 100% Local</span>
+              <h3>Zero envio de vídeo</h3>
+              <p>
+                A detecção com MediaPipe WebAssembly acontece integralmente na sua
+                máquina. Nenhuma imagem da webcam é gravada ou enviada para a nuvem.
+              </p>
+            </article>
+          </div>
+
+          <div className="landing-section-cta">
+            <button
+              type="button"
+              className="btn-ink btn-coral"
+              onClick={onStartMonitoring}
+            >
+              Iniciar Monitoramento
+            </button>
+          </div>
+        </div>
+      </section>
+
       <footer
         style={{
-          background: 'var(--amber)',
-          padding: '0 1.5rem 2.5rem',
+          background: 'var(--bg-page)',
+          padding: '1.5rem 1.5rem 2.5rem',
           textAlign: 'center',
           fontSize: '0.78rem',
           color: 'var(--ink)',
           opacity: 0.85,
+          borderTop: '2px solid var(--ink)',
         }}
       >
         <div style={{ maxWidth: '900px', margin: '0 auto' }}>{CLINICAL_DISCLAIMER}</div>

@@ -92,3 +92,69 @@ export function isBreakDue(
 ): boolean {
   return getSecondsUntilNextBreak(activeSeatedSeconds, breakIntervalMinutes, snoozeExtraSeconds) === 0;
 }
+
+export const BREAK_NOTIFY_COOLDOWN_MS = 10 * 60_000;
+
+export function shouldNotifyBreakDue(params: {
+  alertMode: 'pip' | 'popup';
+  permission: NotificationPermission | 'unsupported';
+  breakDue: boolean;
+  pageHidden: boolean;
+  lastNotifiedAtMs: number | undefined;
+  nowMs: number;
+  cooldownMs?: number;
+}): boolean {
+  if (params.alertMode !== 'popup' || params.permission !== 'granted') {
+    return false;
+  }
+  if (!params.breakDue || !params.pageHidden) {
+    return false;
+  }
+  if (params.lastNotifiedAtMs === undefined) {
+    return true;
+  }
+  return params.nowMs - params.lastNotifiedAtMs >= (params.cooldownMs ?? BREAK_NOTIFY_COOLDOWN_MS);
+}
+
+export function buildBreakDueNotification(breakIntervalMinutes: number): {
+  title: string;
+  body: string;
+  tag: string;
+} {
+  return {
+    title: 'ErgoAI · Hora da Pausa Ativa',
+    body: `Você completou ${breakIntervalMinutes} min contínuos em frente à tela. Levante-se por 2–5 min e descanse os olhos.`,
+    tag: 'ergoai-break-due',
+  };
+}
+
+/** Toca dois tons suaves via Web Audio API ao concluir a pausa ativa (sem arquivos externos). */
+export function playBreakCompleteChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.16 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + idx * 0.16 + 0.38);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 1000);
+  } catch {
+    // Ignora caso AudioContext seja bloqueado pelo navegador
+  }
+}

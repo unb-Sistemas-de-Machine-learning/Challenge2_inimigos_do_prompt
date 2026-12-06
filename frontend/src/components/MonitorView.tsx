@@ -19,12 +19,15 @@ import { ActiveBreakPanel } from './ActiveBreakPanel';
 import {
   BREAK_SNOOZE_MINUTES,
   DEFAULT_BREAK_INTERVAL_MINUTES,
+  buildBreakDueNotification,
   formatMinutesLabel,
   getSecondsUntilNextBreak,
   isBreakDue,
+  shouldNotifyBreakDue,
   type BreakDurationMinutes,
 } from './activeBreak.helpers';
 import { ErgonomicsChatPanel } from './ErgonomicsChatPanel';
+import { PostureTopPopup } from './PostureTopPopup';
 import { SessionDashboardPanel } from './SessionDashboardPanel';
 import {
   clearSessionHistory,
@@ -51,10 +54,15 @@ import {
   shouldRequestRecommendation,
 } from './monitorRecommendations';
 import {
+  POPUP_SYSTEM_NOTIFY_PERSISTENCE_MS,
   buildDeviationNotification,
+  getActiveTopPopupDeviation,
   getNotificationPermission,
+  loadAlertMode,
+  saveAlertMode,
   shouldNotifyDeviation,
   type NotificationPermissionState,
+  type PostureAlertMode,
 } from './monitorNotifications';
 import {
   CALIBRATION_PROFILES,
@@ -72,7 +80,7 @@ interface MonitorViewProps {
   onBack: () => void;
 }
 
-type SidebarTab = 'calibrar' | 'monitor' | 'setup' | 'chat' | 'dashboard';
+type SidebarTab = 'calibrar' | 'monitor' | 'chat' | 'dashboard' | 'break';
 
 const CALIBRATION_STORAGE_KEY = 'ergoai_calibration_v1';
 const CALIBRATION_PROFILES_STORAGE_KEY = 'ergoai_calibration_profiles_v1';
@@ -243,6 +251,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const activeEventIdRef = useRef<string | null>(null);
   const prevAlertTypeRef = useRef<KnowledgeCardType | null>(null);
   const notificationsEnabledRef = useRef(true);
+  const alertModeRef = useRef<PostureAlertMode>(loadAlertMode());
   const lastNotifiedRef = useRef<Partial<Record<DeviationType, number>>>({});
   const sessionIdRef = useRef<string>(generateEventId());
   const sessionStartedAtRef = useRef<string | null>(null);
@@ -255,16 +264,25 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const completedBreaksRef = useRef(0);
   const currentDurationSecondsRef = useRef(0);
   const prolongedAbsenceRef = useRef(false);
-  const showActiveBreakRef = useRef(false);
+  const isOnBreakTabRef = useRef(false);
+  const lastBreakNotifiedRef = useRef<number | undefined>(undefined);
+  const activeSeatedSecondsRef = useRef(0);
+  const breakIntervalMinutesRef = useRef(DEFAULT_BREAK_INTERVAL_MINUTES);
+  const breakSnoozeSecondsRef = useRef(0);
 
   const [isPreloading, setIsPreloading] = useState(true);
   const [modelReady, setModelReady] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [isPiPActive, setIsPiPActive] = useState(false);
+  const [pipNotice, setPipNotice] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>('calibrar');
   const [showOverlay, setShowOverlay] = useState(true);
   const [ragAlertsEnabled, setRagAlertsEnabled] = useState(true);
+  const [alertMode, setAlertMode] = useState<PostureAlertMode>(() => loadAlertMode());
+  const [dismissedPopupDeviations, setDismissedPopupDeviations] = useState<Set<DeviationType>>(
+    () => new Set(),
+  );
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionState>(() => getNotificationPermission());
@@ -349,7 +367,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   });
   const [activeSeatedSeconds, setActiveSeatedSeconds] = useState(0);
   const [breakSnoozeSeconds, setBreakSnoozeSeconds] = useState(0);
-  const [showActiveBreak, setShowActiveBreak] = useState(false);
+  const [autoStartBreak, setAutoStartBreak] = useState(false);
   const [completedBreaks, setCompletedBreaks] = useState(0);
   const [currentDurationSeconds, setCurrentDurationSeconds] = useState(0);
   const [currentPostureScore, setCurrentPostureScore] = useState(100);
@@ -371,12 +389,50 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   }, [notificationsEnabled]);
 
   useEffect(() => {
+    alertModeRef.current = alertMode;
+    saveAlertMode(alertMode);
+  }, [alertMode]);
+
+  // Limpa dispensas de desvios que já normalizaram para que novos episódios voltem a avisar
+  useEffect(() => {
+    setDismissedPopupDeviations((prev) => {
+      if (prev.size === 0) return prev;
+      const activeSet = new Set(activeAlerts);
+      let changed = false;
+      const next = new Set<DeviationType>();
+      for (const dev of prev) {
+        if (activeSet.has(dev)) {
+          next.add(dev);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [activeAlerts]);
+
+  useEffect(() => {
     prolongedAbsenceRef.current = prolongedAbsence;
   }, [prolongedAbsence]);
 
   useEffect(() => {
-    showActiveBreakRef.current = showActiveBreak;
-  }, [showActiveBreak]);
+    isOnBreakTabRef.current = activeTab === 'break';
+    if (activeTab !== 'break') {
+      setAutoStartBreak(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    activeSeatedSecondsRef.current = activeSeatedSeconds;
+  }, [activeSeatedSeconds]);
+
+  useEffect(() => {
+    breakIntervalMinutesRef.current = breakIntervalMinutes;
+  }, [breakIntervalMinutes]);
+
+  useEffect(() => {
+    breakSnoozeSecondsRef.current = breakSnoozeSeconds;
+  }, [breakSnoozeSeconds]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -427,8 +483,12 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     completedBreaksRef.current += 1;
     setCompletedBreaks(completedBreaksRef.current);
     setActiveSeatedSeconds(0);
+    activeSeatedSecondsRef.current = 0;
     setBreakSnoozeSeconds(0);
-    setShowActiveBreak(false);
+    breakSnoozeSecondsRef.current = 0;
+    lastBreakNotifiedRef.current = undefined;
+    setAutoStartBreak(false);
+    setActiveTab('monitor');
   };
 
   const handleClearHistory = () => {
@@ -445,8 +505,56 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     const tickId = window.setInterval(() => {
       currentDurationSecondsRef.current += 1;
       setCurrentDurationSeconds(currentDurationSecondsRef.current);
-      if (!prolongedAbsenceRef.current && !showActiveBreakRef.current) {
-        setActiveSeatedSeconds((prev) => prev + 1);
+      if (!prolongedAbsenceRef.current && !isOnBreakTabRef.current) {
+        const nextSeated = activeSeatedSecondsRef.current + 1;
+        activeSeatedSecondsRef.current = nextSeated;
+        setActiveSeatedSeconds(nextSeated);
+        const nowEpochMs = Date.now();
+        const dueNow = isBreakDue(
+          nextSeated,
+          breakIntervalMinutesRef.current,
+          breakSnoozeSecondsRef.current,
+        );
+        if (
+          shouldNotifyBreakDue({
+            alertMode: alertModeRef.current,
+            permission: getNotificationPermission(),
+            breakDue: dueNow,
+            pageHidden: document.hidden,
+            lastNotifiedAtMs: lastBreakNotifiedRef.current,
+            nowMs: nowEpochMs,
+          })
+        ) {
+          lastBreakNotifiedRef.current = nowEpochMs;
+          const { title, body, tag } = buildBreakDueNotification(breakIntervalMinutesRef.current);
+          const shrimpIconUrl = new URL('/assets/img/logo.png', window.location.origin).href;
+          try {
+            const notification = new Notification(title, {
+              body,
+              tag,
+              icon: shrimpIconUrl,
+            });
+            notification.onclick = () => {
+              window.focus();
+              setAutoStartBreak(true);
+              setActiveTab('break');
+              notification.close();
+            };
+          } catch {
+            if ('serviceWorker' in navigator) {
+              void navigator.serviceWorker.ready
+                .then((reg) =>
+                  reg.showNotification(title, {
+                    body,
+                    tag,
+                    icon: shrimpIconUrl,
+                    badge: shrimpIconUrl,
+                  }),
+                )
+                .catch(() => {});
+            }
+          }
+        }
       }
       setCurrentPostureScore(
         computePostureScore(validFramesRef.current, adequateFramesRef.current),
@@ -466,13 +574,73 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     }
   };
 
-  const toggleNotifications = () => {
-    if (notificationPermission === 'default') {
-      setNotificationsEnabled(true);
-      void requestNotificationPermission();
+  const dispatchSystemNotification = (deviation: DeviationType, nowEpochMs: number) => {
+    lastNotifiedRef.current[deviation] = nowEpochMs;
+    const { title, body, tag } = buildDeviationNotification(deviation);
+    const shrimpIconUrl = new URL('/assets/img/logo.png', window.location.origin).href;
+    try {
+      const notification = new Notification(title, {
+        body,
+        tag,
+        icon: shrimpIconUrl,
+      });
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+    } catch {
+      // Alguns navegadores (ex.: contextos estritos / mobile) exigem Service Worker
+      if ('serviceWorker' in navigator) {
+        void navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification(title, {
+              body,
+              tag,
+              icon: shrimpIconUrl,
+              badge: shrimpIconUrl,
+            }),
+          )
+          .catch(() => {});
+      }
+    }
+  };
+
+  const handleChangeAlertMode = (mode: PostureAlertMode) => {
+    setAlertMode(mode);
+    alertModeRef.current = mode;
+    setPipNotice(null);
+    if (mode === 'pip') {
+      if (cameraActive && !document.pictureInPictureElement) {
+        void togglePiP(true);
+      }
       return;
     }
-    setNotificationsEnabled((v) => !v);
+    setNotificationsEnabled(true);
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture();
+      setIsPiPActive(false);
+    }
+    const pipVideo = pipVideoRef.current as
+      | (HTMLVideoElement & {
+          webkitPresentationMode?: string;
+          webkitSetPresentationMode?: (m: string) => void;
+        })
+      | null;
+    if (pipVideo?.webkitPresentationMode === 'picture-in-picture') {
+      pipVideo.webkitSetPresentationMode?.('inline');
+      setIsPiPActive(false);
+    }
+    if (getNotificationPermission() === 'default') {
+      void requestNotificationPermission();
+    }
+  };
+
+  const handleDismissTopPopup = (deviation: DeviationType) => {
+    setDismissedPopupDeviations((prev) => {
+      const next = new Set(prev);
+      next.add(deviation);
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -503,18 +671,57 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       memeImgsRef.current[key] = img;
     }
 
-    const pipVideo = pipVideoRef.current;
+    const pipVideo = pipVideoRef.current as
+      | (HTMLVideoElement & {
+          webkitPresentationMode?: string;
+        })
+      | null;
     const handleLeavePiP = () => setIsPiPActive(false);
+    const handleWebkitPresentation = () => {
+      if (pipVideo?.webkitPresentationMode !== 'picture-in-picture') {
+        setIsPiPActive(false);
+      }
+    };
     pipVideo?.addEventListener('leavepictureinpicture', handleLeavePiP);
+    pipVideo?.addEventListener('webkitpresentationmodechanged', handleWebkitPresentation);
     return () => {
       pipVideo?.removeEventListener('leavepictureinpicture', handleLeavePiP);
+      pipVideo?.removeEventListener('webkitpresentationmodechanged', handleWebkitPresentation);
     };
   }, []);
 
-  const togglePiP = async () => {
-    const pipVideo = pipVideoRef.current;
+  const isPiPSupported = (): boolean => {
+    if (typeof document === 'undefined') return false;
+    if (document.pictureInPictureEnabled) return true;
+    const pipVideo = pipVideoRef.current as
+      | (HTMLVideoElement & {
+          webkitSupportsPresentationMode?: (mode: string) => boolean;
+        })
+      | null;
+    return Boolean(pipVideo?.webkitSupportsPresentationMode?.('picture-in-picture'));
+  };
+
+  const togglePiP = async (fromUserGesture = true) => {
+    const pipVideo = pipVideoRef.current as
+      | (HTMLVideoElement & {
+          webkitSupportsPresentationMode?: (mode: string) => boolean;
+          webkitSetPresentationMode?: (mode: string) => void;
+          webkitPresentationMode?: string;
+        })
+      | null;
     const pipCanvas = pipCanvasRef.current;
-    if (!pipVideo || !pipCanvas || !document.pictureInPictureEnabled) return;
+    if (!pipVideo || !pipCanvas) return;
+
+    if (!isPiPSupported()) {
+      if (fromUserGesture) {
+        setPipNotice(
+          'Miniatura PiP não suportada neste navegador. Use "Pop-up no topo".',
+        );
+      }
+      return;
+    }
+
+    setPipNotice(null);
 
     try {
       if (document.pictureInPictureElement) {
@@ -522,28 +729,79 @@ export function MonitorView({ onBack }: MonitorViewProps) {
         setIsPiPActive(false);
         return;
       }
+      if (pipVideo.webkitPresentationMode === 'picture-in-picture') {
+        pipVideo.webkitSetPresentationMode?.('inline');
+        setIsPiPActive(false);
+        return;
+      }
+
+      // Garante tamanho final antes de capturar o stream para não resetar o track no Safari/Chrome
+      const sourceVideo = videoRef.current;
+      const targetW = canvasRef.current?.width || sourceVideo?.videoWidth || 640;
+      const targetH = canvasRef.current?.height || sourceVideo?.videoHeight || 480;
+      if (pipCanvas.width !== targetW || pipCanvas.height !== targetH) {
+        pipCanvas.width = targetW;
+        pipCanvas.height = targetH;
+      }
+
+      // Desenha um frame inicial imediatamente para destravar loadedmetadata no stream
+      const pctx = pipCanvas.getContext('2d');
+      if (pctx && sourceVideo && sourceVideo.readyState >= 2) {
+        pctx.save();
+        pctx.scale(-1, 1);
+        pctx.drawImage(sourceVideo, -pipCanvas.width, 0, pipCanvas.width, pipCanvas.height);
+        pctx.restore();
+      } else if (pctx) {
+        pctx.fillStyle = '#141416';
+        pctx.fillRect(0, 0, pipCanvas.width, pipCanvas.height);
+      }
 
       if (!pipVideo.srcObject) {
-        pipCanvas.width = 640;
-        pipCanvas.height = 360;
         const stream = pipCanvas.captureStream(10);
         pipVideo.srcObject = stream;
       }
+
       await pipVideo.play();
-      await pipVideo.requestPictureInPicture();
+      if (pipVideo.readyState < 1) {
+        await new Promise<void>((resolve) => {
+          const onLoaded = () => {
+            pipVideo.removeEventListener('loadedmetadata', onLoaded);
+            resolve();
+          };
+          pipVideo.addEventListener('loadedmetadata', onLoaded);
+          window.setTimeout(onLoaded, 1200);
+        });
+      }
+
+      if (typeof pipVideo.requestPictureInPicture === 'function' && document.pictureInPictureEnabled) {
+        await pipVideo.requestPictureInPicture();
+      } else if (pipVideo.webkitSupportsPresentationMode?.('picture-in-picture')) {
+        pipVideo.webkitSetPresentationMode?.('picture-in-picture');
+      } else {
+        throw new Error('PiP unavailable');
+      }
       setIsPiPActive(true);
     } catch {
       setIsPiPActive(false);
+      if (fromUserGesture) {
+        setPipNotice(
+          'Não foi possível abrir a Miniatura PiP neste navegador. Tente "Pop-up no topo".',
+        );
+      }
     }
   };
 
-  // Tenta abrir PiP automaticamente ao sair da aba com a câmera ativa
+  // Tenta abrir PiP automaticamente ao sair da aba apenas quando o modo 'pip' está selecionado
   useEffect(() => {
     if (!cameraActive) return;
 
     const handleVisibility = () => {
-      if (document.hidden && !document.pictureInPictureElement) {
-        void togglePiP();
+      if (
+        alertModeRef.current === 'pip' &&
+        document.hidden &&
+        !document.pictureInPictureElement
+      ) {
+        void togglePiP(false);
       }
     };
 
@@ -554,8 +812,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
         navigator.mediaSession.setActionHandler(
           'enterpictureinpicture' as MediaSessionAction,
           () => {
-            if (!document.pictureInPictureElement) {
-              void togglePiP();
+            if (alertModeRef.current === 'pip' && !document.pictureInPictureElement) {
+              void togglePiP(false);
             }
           },
         );
@@ -579,6 +837,36 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     };
   }, [cameraActive]);
 
+  // Fallback para navegadores (ex.: Firefox) que pausam video.currentTime em aba oculta
+  useEffect(() => {
+    if (!cameraActive) return;
+    const bgTimer = window.setInterval(() => {
+      if (!document.hidden || alertModeRef.current !== 'popup') return;
+      const nowEpochMs = Date.now();
+      const activeKeys = (Object.keys(alertSinceRef.current) as KnowledgeCardType[]).filter(
+        (k): k is DeviationType => k !== 'PROLONGED_ABSENCE' && k !== 'BREAK_NEEDED',
+      );
+      const topDeviation = activeKeys[0] ?? null;
+      if (
+        topDeviation &&
+        shouldNotifyDeviation({
+          alertMode: alertModeRef.current,
+          notificationsEnabled: notificationsEnabledRef.current,
+          permission: getNotificationPermission(),
+          label: topDeviation,
+          persistedMs: nowEpochMs - (alertSinceRef.current[topDeviation] ?? nowEpochMs),
+          lastNotifiedAtMs: lastNotifiedRef.current[topDeviation],
+          pageHidden: true,
+          nowMs: nowEpochMs,
+          minPersistenceMs: POPUP_SYSTEM_NOTIFY_PERSISTENCE_MS,
+        })
+      ) {
+        dispatchSystemNotification(topDeviation, nowEpochMs);
+      }
+    }, 1000);
+    return () => window.clearInterval(bgTimer);
+  }, [cameraActive]);
+
   const stopCamera = () => {
     persistCurrentSession();
     if (document.pictureInPictureElement) {
@@ -595,7 +883,9 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const startCamera = async () => {
     setCameraError(null);
     // Pede antes do primeiro await: o Firefox só aceita o pedido dentro do clique do usuário
-    void requestNotificationPermission();
+    if (alertModeRef.current === 'popup') {
+      void requestNotificationPermission();
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
@@ -761,6 +1051,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       if (
         topDeviation &&
         shouldNotifyDeviation({
+          alertMode: alertModeRef.current,
           notificationsEnabled: notificationsEnabledRef.current,
           permission: getNotificationPermission(),
           label: topDeviation,
@@ -768,19 +1059,10 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           lastNotifiedAtMs: lastNotifiedRef.current[topDeviation],
           pageHidden: document.hidden,
           nowMs: nowEpochMs,
+          minPersistenceMs: POPUP_SYSTEM_NOTIFY_PERSISTENCE_MS,
         })
       ) {
-        lastNotifiedRef.current[topDeviation] = nowEpochMs;
-        const { title, body, tag } = buildDeviationNotification(topDeviation);
-        try {
-          const notification = new Notification(title, { body, tag, icon: ergoLogo });
-          notification.onclick = () => {
-            window.focus();
-            notification.close();
-          };
-        } catch {
-          // Alguns navegadores só permitem notificações via Service Worker
-        }
+        dispatchSystemNotification(topDeviation, nowEpochMs);
       }
 
       setActiveAlerts(evaluation.activeAlerts);
@@ -1047,9 +1329,43 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const offlineAssetStatus = mediaPipeAssets?.offlineReady
     ? 'Offline Pronto (MediaPipe Local)'
     : 'Service Worker Ativo (RNF12)';
+  const topPopupDeviation = getActiveTopPopupDeviation({
+    alertMode,
+    ragAlertsEnabled,
+    activeAlerts,
+    dismissedDeviations: dismissedPopupDeviations,
+    prolongedAbsence,
+  });
+  const topPopupUseOnlineRag =
+    topPopupDeviation !== null &&
+    topPopupDeviation === activeAlerts[0] &&
+    ragSourceStatus === 'online_rag' &&
+    Boolean(ragRecommendation);
 
   return (
     <div className="monitor-workspace">
+      {topPopupDeviation && (
+        <PostureTopPopup
+          deviation={topPopupDeviation}
+          recommendationText={
+            topPopupUseOnlineRag ? ragRecommendation?.recommendation : null
+          }
+          sourceLabel={
+            topPopupUseOnlineRag && ragRecommendation?.evidence[0]
+              ? `${ragRecommendation.evidence[0].source}${
+                  ragRecommendation.evidence[0].section
+                    ? ` · ${ragRecommendation.evidence[0].section}`
+                    : ''
+                }`
+              : null
+          }
+          onDismiss={handleDismissTopPopup}
+          onFalseAlert={(dev) => {
+            handleDismissTopPopup(dev);
+            void handleAlertFeedback('false_alert');
+          }}
+        />
+      )}
       <header className="monitor-topbar">
         <div className="monitor-topbar-left">
           <button
@@ -1085,24 +1401,27 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           </button>
           <button
             type="button"
-            className={`monitor-seg-btn ${activeTab === 'setup' ? 'active' : ''}`}
-            onClick={() => setActiveTab('setup')}
-          >
-            3. Foto Setup
-          </button>
-          <button
-            type="button"
             className={`monitor-seg-btn ${activeTab === 'chat' ? 'active' : ''}`}
             onClick={() => setActiveTab('chat')}
           >
-            4. Chat RAG
+            3. Chat RAG
           </button>
           <button
             type="button"
             className={`monitor-seg-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
             onClick={() => setActiveTab('dashboard')}
           >
-            5. Dashboard
+            4. Dashboard
+          </button>
+          <button
+            type="button"
+            className={`monitor-seg-btn ${activeTab === 'break' ? 'active' : ''} ${breakDue ? 'has-due' : ''}`}
+            onClick={() => {
+              setAutoStartBreak(false);
+              setActiveTab('break');
+            }}
+          >
+            5. Pausa Ativa{breakDue ? ' · Agora' : ''}
           </button>
         </div>
 
@@ -1212,9 +1531,9 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           </div>
         </aside>
 
-        {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG / Dashboard mantendo vídeo montado) */}
+        {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG / Dashboard / Pausa Ativa mantendo vídeo montado) */}
         <section className="monitor-center-stage">
-          {breakDue && !showActiveBreak && (
+          {breakDue && activeTab !== 'break' && (
             <div className="active-break-banner" role="status">
               <div>
                 <strong>Hora da pausa ativa!</strong>{' '}
@@ -1226,7 +1545,10 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                 <button
                   type="button"
                   className="btn-ink btn-primary"
-                  onClick={() => setShowActiveBreak(true)}
+                  onClick={() => {
+                    setAutoStartBreak(true);
+                    setActiveTab('break');
+                  }}
                 >
                   Iniciar Pausa (2–5 min)
                 </button>
@@ -1251,7 +1573,10 @@ export function MonitorView({ onBack }: MonitorViewProps) {
               secondsUntilNextBreak={secondsUntilNextBreak}
               breakIntervalMinutes={breakIntervalMinutes}
               onChangeBreakInterval={handleChangeBreakInterval}
-              onOpenActiveBreak={() => setShowActiveBreak(true)}
+              onOpenActiveBreak={() => {
+                setAutoStartBreak(true);
+                setActiveTab('break');
+              }}
               currentPostureScore={currentPostureScore}
               currentAlertsCount={currentAlertsCount}
               currentCompletedBreaks={completedBreaks}
@@ -1264,10 +1589,23 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             />
           )}
 
+          {activeTab === 'break' && (
+            <ActiveBreakPanel
+              activeSeatedSeconds={activeSeatedSeconds}
+              secondsUntilNextBreak={secondsUntilNextBreak}
+              breakIntervalMinutes={breakIntervalMinutes}
+              completedBreaksCount={completedBreaks}
+              autoStart={autoStartBreak}
+              onChangeBreakInterval={handleChangeBreakInterval}
+              onComplete={handleCompleteActiveBreak}
+              onBackToMonitor={() => setActiveTab('monitor')}
+            />
+          )}
+
           <div
             className={`monitor-stage-grid ${activeTab === 'calibrar' ? 'split-1x2' : ''}`}
             style={
-              activeTab === 'chat' || activeTab === 'dashboard'
+              activeTab === 'chat' || activeTab === 'dashboard' || activeTab === 'break'
                 ? { display: 'none' }
                 : undefined
             }
@@ -1352,35 +1690,6 @@ export function MonitorView({ onBack }: MonitorViewProps) {
               <span>Alertas RAG: {ragAlertsEnabled ? 'ON' : 'OFF'}</span>
             </button>
 
-            {notificationPermission !== 'unsupported' && (
-              <button
-                type="button"
-                className={`control-btn control-btn-notify ${
-                  notificationsEnabled && notificationPermission === 'granted' ? 'active' : ''
-                }`}
-                onClick={toggleNotifications}
-                disabled={notificationPermission === 'denied'}
-                title={
-                  notificationPermission === 'denied'
-                    ? 'Notificações bloqueadas nas configurações do navegador'
-                    : 'Avisa por notificação do sistema quando a aba estiver oculta'
-                }
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="14" rx="2" ry="2" />
-                  <path d="M8 21h8" />
-                </svg>
-                <span>
-                  Notificações:{' '}
-                  {notificationPermission === 'denied'
-                    ? 'bloqueadas'
-                    : notificationsEnabled && notificationPermission === 'granted'
-                      ? 'ON'
-                      : 'OFF'}
-                </span>
-              </button>
-            )}
-
             <button
               type="button"
               className={`control-btn control-btn-mode ${activeTab === 'calibrar' ? 'active' : ''}`}
@@ -1392,41 +1701,104 @@ export function MonitorView({ onBack }: MonitorViewProps) {
               <span>{activeTab === 'calibrar' ? 'Ir para Monitorar' : 'Calibrar Postura'}</span>
             </button>
 
-            <button
-              type="button"
-              className={`control-btn control-btn-pip ${isPiPActive ? 'active' : ''}`}
-              onClick={togglePiP}
-              disabled={!cameraActive}
-              title="Abre janela flutuante no canto da tela para acompanhar em outras abas"
+            <div
+              className="alert-mode-group"
+              role="group"
+              aria-label="Modo de aviso de postura"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="4" width="20" height="16" rx="2" />
-                <rect x="11" y="11" width="9" height="7" rx="1" />
-              </svg>
-              <span>{isPiPActive ? 'Fechar Miniatura' : 'Miniatura (PiP)'}</span>
-            </button>
+              <div className="alert-mode-switch">
+                <button
+                  type="button"
+                  className={`alert-mode-btn ${alertMode === 'pip' ? 'active' : ''}`}
+                  aria-pressed={alertMode === 'pip'}
+                  onClick={() => handleChangeAlertMode('pip')}
+                  title="Avisa pela miniatura de vídeo flutuante (Picture-in-Picture)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <rect x="11" y="11" width="9" height="7" rx="1" />
+                  </svg>
+                  <span>Miniatura (PiP)</span>
+                </button>
+                <button
+                  type="button"
+                  className={`alert-mode-btn ${alertMode === 'popup' ? 'active' : ''}`}
+                  aria-pressed={alertMode === 'popup'}
+                  onClick={() => handleChangeAlertMode('popup')}
+                  title="Mostra um pop-up no topo da tela (e notificação do sistema em outras abas)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="14" rx="2" ry="2" />
+                    <path d="M7 8h10" />
+                  </svg>
+                  <span>Pop-up no topo</span>
+                </button>
+              </div>
 
-            <button
-              type="button"
-              className={`control-btn control-btn-break ${breakDue ? 'active' : ''}`}
-              onClick={() => setShowActiveBreak(true)}
-              title="Inicia cronômetro e guia visual de pausa ativa (2 a 5 minutos)"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7 12 12 15 15" />
-              </svg>
-              <span>Pausa Ativa</span>
-            </button>
+              {alertMode === 'pip' ? (
+                <>
+                  <button
+                    type="button"
+                    className={`control-btn control-btn-pip ${isPiPActive ? 'active' : ''}`}
+                    onClick={() => void togglePiP(true)}
+                    disabled={!cameraActive}
+                    title="Abre ou fecha a miniatura de vídeo flutuante"
+                  >
+                    <span>{isPiPActive ? 'Fechar Miniatura' : 'Abrir Miniatura'}</span>
+                  </button>
+                  {pipNotice && <span className="alert-mode-hint">{pipNotice}</span>}
+                </>
+              ) : notificationPermission === 'default' ? (
+                <button
+                  type="button"
+                  className="control-btn"
+                  onClick={() => void requestNotificationPermission()}
+                  title="Autoriza notificações do sistema operacional para avisar em outras abas (Firefox/Chrome/Safari)"
+                >
+                  <span>Permitir aviso no PC</span>
+                </button>
+              ) : (
+                (notificationPermission === 'denied' ||
+                  notificationPermission === 'unsupported') && (
+                  <span
+                    className="alert-mode-hint"
+                    title="Pop-up na aba do ErgoAI continua ativo; notificações fora da aba estão bloqueadas ou indisponíveis neste navegador"
+                  >
+                    {notificationPermission === 'denied'
+                      ? 'SO bloqueado · ativo na aba'
+                      : 'Ativo na aba'}
+                  </span>
+                )
+              )}
+            </div>
           </div>
 
-          {/* Elementos ocultos usados para gerar o stream da janela Picture-in-Picture */}
-          <canvas ref={pipCanvasRef} style={{ display: 'none' }} />
+          {/* Elementos ocultos fora da tela (sem display:none) para o Safari/Chrome decodificarem o stream PiP */}
+          <canvas
+            ref={pipCanvasRef}
+            style={{
+              position: 'fixed',
+              left: '-9999px',
+              top: 0,
+              width: '2px',
+              height: '2px',
+              opacity: 0.001,
+              pointerEvents: 'none',
+            }}
+          />
           <video
             ref={pipVideoRef}
             muted
             playsInline
-            style={{ display: 'none' }}
+            style={{
+              position: 'fixed',
+              left: '-9999px',
+              top: 0,
+              width: '2px',
+              height: '2px',
+              opacity: 0.001,
+              pointerEvents: 'none',
+            }}
           />
         </section>
 
@@ -1668,14 +2040,6 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           )}
         </aside>
       </main>
-
-      {showActiveBreak && (
-        <ActiveBreakPanel
-          onComplete={handleCompleteActiveBreak}
-          onClose={() => setShowActiveBreak(false)}
-          completedBreaksCount={completedBreaks}
-        />
-      )}
     </div>
   );
 }

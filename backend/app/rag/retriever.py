@@ -151,12 +151,14 @@ class HybridRetriever:
         min_bm25_score: float | None = None,
         *,
         expected_embedder: str | None = None,
+        require_index_manifest: bool = False,
     ) -> None:
         self.chroma_persist_dir = Path(chroma_persist_dir)
         self.corpus_chunks_path = Path(corpus_chunks_path)
         self.kb_manifest_path = Path(kb_manifest_path) if kb_manifest_path else None
         self.embedder_override = embedder_override
         self.expected_embedder = expected_embedder
+        self.require_index_manifest = require_index_manifest or bool(expected_embedder)
         self.max_vector_distance = max_vector_distance
         self.min_bm25_score = min_bm25_score
 
@@ -205,7 +207,7 @@ class HybridRetriever:
         if self.kb_manifest_path:
             candidates.append(self.kb_manifest_path)
         sibling = self.corpus_chunks_path.parent / "manifest.json"
-        if not self.expected_embedder and sibling not in candidates:
+        if not self.require_index_manifest and sibling not in candidates:
             candidates.append(sibling)
         for path in candidates:
             try:
@@ -247,13 +249,13 @@ class HybridRetriever:
     def _resolve_embedder(self) -> tuple[Any | None, str | None, str | None]:
         """Carrega o embedder configurado (com cache) e retorna (embedder, nome, erro)."""
         manifest_embedder = self._read_manifest().get("parametros", {}).get("embedder")
-        if not isinstance(manifest_embedder, str):
+        if not isinstance(manifest_embedder, str) or not manifest_embedder.strip():
             manifest_embedder = None
-        if self.expected_embedder and not manifest_embedder:
+        if self.require_index_manifest and not manifest_embedder:
             return (
                 None,
                 None,
-                "RAG_EMBEDDER exige um manifesto válido do índice; verifique RAG_MANIFEST_PATH.",
+                "Manifesto do índice ausente ou inválido; verifique RAG_MANIFEST_PATH.",
             )
         if self.expected_embedder and self.expected_embedder != manifest_embedder:
             reason = (

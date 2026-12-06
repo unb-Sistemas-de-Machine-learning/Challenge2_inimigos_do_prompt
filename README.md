@@ -88,7 +88,7 @@ O backend carrega `backend/.env` na inicialização, se o arquivo existir. As va
 - Com `GEMINI_API_KEY` preenchida: o backend sintetiza respostas fundamentadas em modo `rag_llm` mantendo citações literais verificadas.
 - **Sem `GEMINI_API_KEY`:** o backend funciona normalmente em **modo extrativo/fallback** (`rag_extractive`), devolvendo trechos literais das fontes oficiais recuperadas.
 - `RAG_EMBEDDER` é opcional. Por padrão, o backend usa o modelo registrado no manifesto do índice. Para trocar de modelo, reconstrua o índice com `bootstrap --embedder <modelo>`. Se `RAG_EMBEDDER` estiver definido e divergir do manifesto, a API desativa a busca vetorial e informa o motivo em `/api/v1/knowledge/status`.
-- Ao usar um diretório personalizado em `CHROMA_PERSIST_DIR`, configure `RAG_MANIFEST_PATH` com o arquivo gerado por `bootstrap --manifest`. Caminhos relativos são resolvidos a partir de `backend/`. A validação com `RAG_EMBEDDER` exige esse manifesto para índices personalizados.
+- Ao usar um diretório personalizado em `CHROMA_PERSIST_DIR`, configure `RAG_MANIFEST_PATH` com o arquivo gerado por `bootstrap --manifest`. Caminhos relativos são resolvidos a partir de `backend/`. Se o manifesto indicado estiver ausente ou inválido, a API usa BM25. A validação com `RAG_EMBEDDER` exige esse manifesto para índices personalizados.
 
 ### 5. Subir o backend (execute a partir da raiz do repositório)
 

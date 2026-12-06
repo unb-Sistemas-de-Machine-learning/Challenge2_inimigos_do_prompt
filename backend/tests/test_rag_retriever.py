@@ -188,9 +188,12 @@ def test_quatro_modos_de_recuperacao_filtro_scope_e_evidence_literal(tmp_path: P
     ("expected_embedder", "manifest_override", "reason"),
     [
         ("hash", "valid", None),
+        ("", "valid", None),
         ("outro-modelo", "valid", "diverge do manifesto"),
-        ("hash", None, "exige um manifesto válido"),
-        ("hash", "invalid", "exige um manifesto válido"),
+        ("hash", None, "Manifesto do índice ausente ou inválido"),
+        ("hash", "invalid", "Manifesto do índice ausente ou inválido"),
+        ("", "missing", "Manifesto do índice ausente ou inválido"),
+        ("", "invalid", "Manifesto do índice ausente ou inválido"),
     ],
 )
 def test_api_valida_embedder_com_o_manifesto_do_indice_personalizado(
@@ -202,11 +205,17 @@ def test_api_valida_embedder_com_o_manifesto_do_indice_personalizado(
 ) -> None:
     pytest.importorskip("chromadb")
     chunks_path, idx_dir, manifest_path = _build_mini_corpus(tmp_path)
+    # O manifesto do corpus existe, mas só pode servir de fallback no fluxo padrão.
+    (chunks_path.parent / "manifest.json").write_text(
+        manifest_path.read_text(encoding="utf-8"), encoding="utf-8",
+    )
     monkeypatch.setenv("RAG_EMBEDDER", expected_embedder)
     monkeypatch.setenv("CHROMA_PERSIST_DIR", str(idx_dir))
     monkeypatch.setenv("RAG_MANIFEST_PATH", str(manifest_path) if manifest_override else "")
     if manifest_override == "invalid":
-        manifest_path.write_text('{"parametros": {"embedder": []}}', encoding="utf-8")
+        manifest_path.write_text('{"parametros": []}', encoding="utf-8")
+    elif manifest_override == "missing":
+        manifest_path.unlink()
     monkeypatch.setattr(routes, "CORPUS_CHUNKS_PATH", chunks_path)
 
     with TestClient(app) as client:

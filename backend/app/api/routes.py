@@ -98,6 +98,7 @@ def _get_knowledge_retriever() -> HybridRetriever:
         corpus_chunks_path=CORPUS_CHUNKS_PATH,
         kb_manifest_path=settings.manifest_path,
         expected_embedder=settings.rag_embedder.strip() or None,
+        require_index_manifest=bool(settings.rag_manifest_path),
     )
 
 

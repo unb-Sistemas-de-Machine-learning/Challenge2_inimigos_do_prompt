@@ -1675,6 +1675,38 @@ body {
   border-color: #059669;
 }
 
+.active-break-step-media {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.active-break-step-img {
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  object-fit: cover;
+  background: #ffffff;
+  display: block;
+}
+
+.active-break-step-done-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #059669;
+  color: #ffffff;
+  border: 2px solid var(--ink);
+  font-size: 0.72rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .active-break-step-icon {
   font-size: 1.15rem;
   line-height: 1.2;

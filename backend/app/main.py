@@ -56,7 +56,7 @@ app.include_router(audit_router)
 async def handle_request_validation_error(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    if request.url.path == "/api/v1/setup/analyze":
+    if request.scope.get("endpoint") is routes.analyze_setup:
         # A resposta padrão de validação ecoa o campo inválido, que pode conter a foto.
         return JSONResponse(
             status_code=422,

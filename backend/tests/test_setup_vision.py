@@ -372,11 +372,12 @@ def test_endpoint_rejeita_imagem_acima_de_5mb_com_413(fake_gemini: _FakeGemini) 
     assert fake_gemini.received == []
 
 
+@pytest.mark.parametrize("root_path", ["", "/ergoai"])
 def test_validacao_do_endpoint_oculta_dados_da_foto_e_desativa_cache(
-    fake_gemini: _FakeGemini,
+    fake_gemini: _FakeGemini, root_path: str,
 ) -> None:
-    path = "/api/v1/setup/analyze"
-    with TestClient(app) as client:
+    path = f"{root_path}/api/v1/setup/analyze"
+    with TestClient(app, root_path=root_path) as client:
         responses = [
             client.post(path, json={"image_base64": {"valor": "conteudo_sintetico"}}),
             client.post(

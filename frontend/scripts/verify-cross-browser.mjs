@@ -101,10 +101,14 @@ function testFirefox(exePath) {
 
 async function main() {
   const viteBin = path.join(FRONTEND_DIR, 'node_modules', 'vite', 'bin', 'vite.js');
-  const server = spawn(process.execPath, [viteBin, 'preview', '--port', String(PORT), '--strictPort'], {
-    cwd: FRONTEND_DIR,
-    stdio: 'ignore',
-  });
+  const server = spawn(
+    process.execPath,
+    [viteBin, 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
+    {
+      cwd: FRONTEND_DIR,
+      stdio: 'ignore',
+    },
+  );
 
   try {
     const html = await waitForServer(BASE_URL);

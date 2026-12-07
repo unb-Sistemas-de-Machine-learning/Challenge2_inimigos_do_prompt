@@ -3285,3 +3285,200 @@ body {
 .active-break-sidebar .active-break-clock {
   font-size: 2rem;
 }
+
+/* Modo Pausa Guiada pela Câmera (fundo mais branco sobre o vídeo) */
+.monitor-video-frame.guided-break-mode {
+  background: #ffffff;
+  border-color: #0d9488;
+}
+
+.monitor-video-frame.guided-break-mode .monitor-video,
+.monitor-video-frame.guided-break-mode .monitor-canvas {
+  opacity: 0.42;
+  filter: brightness(1.12) saturate(0.85);
+}
+
+.guided-break-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1rem 1.15rem;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.42) 45%,
+    rgba(255, 255, 255, 0.88) 100%
+  );
+}
+
+.guided-break-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.guided-break-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.guided-break-pill {
+  background: #0d9488;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+}
+
+.guided-break-timer {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.35rem;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  padding: 0.2rem 0.65rem;
+  border-radius: 10px;
+  border: 1.5px solid rgba(22, 22, 22, 0.14);
+}
+
+.guided-break-durations {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.guided-break-dur-btn,
+.guided-break-cancel-btn {
+  border: 1.5px solid rgba(22, 22, 22, 0.18);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.26rem 0.62rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guided-break-dur-btn.active {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
+}
+
+.guided-break-milestones-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.guided-milestone-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid rgba(22, 22, 22, 0.12);
+  border-radius: 12px;
+  padding: 0.38rem 0.55rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.guided-milestone-chip span {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.7rem;
+  background: rgba(22, 22, 22, 0.08);
+  flex-shrink: 0;
+}
+
+.guided-milestone-chip.current {
+  border-color: #0d9488;
+  color: var(--ink);
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.14);
+}
+
+.guided-milestone-chip.current span {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.guided-milestone-chip.done {
+  border-color: #10b981;
+  color: #065f46;
+  background: #ecfdf5;
+}
+
+.guided-milestone-chip.done span {
+  background: #10b981;
+  color: #ffffff;
+}
+
+.guided-break-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 0.9rem 1.05rem;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.guided-break-card h3 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.1rem;
+  margin: 0;
+  color: var(--ink);
+}
+
+.guided-break-card p {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.guided-break-validation-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.guided-break-hint {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0d9488;
+}
+
+.guided-break-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(22, 22, 22, 0.1);
+  overflow: hidden;
+}
+
+.guided-break-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0d9488, #10b981);
+  transition: width 0.12s linear;
+}
+
+.guided-break-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}

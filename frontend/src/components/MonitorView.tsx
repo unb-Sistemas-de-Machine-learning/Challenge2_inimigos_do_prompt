@@ -21,15 +21,24 @@ import type {
 } from '../types/contracts';
 import { ActiveBreakPanel } from './ActiveBreakPanel';
 import {
+  BREAK_DURATION_OPTIONS_MINUTES,
   BREAK_SNOOZE_MINUTES,
+  DEFAULT_BREAK_DURATION_MINUTES,
   DEFAULT_BREAK_INTERVAL_MINUTES,
   buildBreakDueNotification,
+  formatCountdown,
   formatMinutesLabel,
   getSecondsUntilNextBreak,
   isBreakDue,
+  playBreakCompleteChime,
   shouldNotifyBreakDue,
   type BreakDurationMinutes,
 } from './activeBreak.helpers';
+import {
+  GUIDED_BREAK_HOLD_MS,
+  GUIDED_BREAK_MILESTONES,
+  evaluateGuidedMilestone,
+} from './guidedBreak';
 import { ErgonomicsChatPanel } from './ErgonomicsChatPanel';
 import {
   loadRoutineContext,
@@ -163,7 +172,7 @@ const DEVIATION_MEME_IMAGES: Record<
 function getMetricLevel(ratio?: number): 'ok' | 'warn' | 'danger' {
   if (ratio === undefined) return 'ok';
   if (ratio >= 1) return 'danger';
-  if (ratio >= 0.6) return 'warn';
+  if (ratio >= 0.8) return 'warn';
   return 'ok';
 }
 
@@ -287,6 +296,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       recoveryMs: 5000,
       alertCooldownMs: 5000,
       singleActiveAlert: true,
+      thresholdScale: 2.2,
     }),
   );
   const calibrationRef = useRef<CalibrationData | null>(null);
@@ -342,6 +352,19 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ragSidebarOpen, setRagSidebarOpen] = useState(false);
   const [breakSidebarOpen, setBreakSidebarOpen] = useState(false);
+  const [guidedBreakActive, setGuidedBreakActive] = useState(false);
+  const [guidedBreakDurationMinutes, setGuidedBreakDurationMinutes] =
+    useState<BreakDurationMinutes>(DEFAULT_BREAK_DURATION_MINUTES);
+  const [guidedBreakRemainingSeconds, setGuidedBreakRemainingSeconds] = useState(
+    DEFAULT_BREAK_DURATION_MINUTES * 60,
+  );
+  const [guidedBreakStepIdx, setGuidedBreakStepIdx] = useState(0);
+  const [guidedBreakStepProgress, setGuidedBreakStepProgress] = useState(0);
+  const [guidedBreakCompleted, setGuidedBreakCompleted] = useState(false);
+  const guidedBreakActiveRef = useRef(false);
+  const guidedBreakStepIdxRef = useRef(0);
+  const guidedBreakCompletedRef = useRef(false);
+  const guidedBreakHoldStartRef = useRef<number | null>(null);
   const [dismissedHudAlert, setDismissedHudAlert] = useState<DeviationType | null>(null);
   const [pinnedAlert, setPinnedAlert] = useState<{
     deviation: DeviationType;
@@ -642,7 +665,65 @@ export function MonitorView({ onBack }: MonitorViewProps) {
     breakSnoozeSecondsRef.current = 0;
     lastBreakNotifiedRef.current = undefined;
     setAutoStartBreak(false);
+    setGuidedBreakActive(false);
+    setGuidedBreakCompleted(false);
     setActiveTab('monitor');
+  };
+
+  useEffect(() => {
+    guidedBreakActiveRef.current = guidedBreakActive;
+    guidedBreakStepIdxRef.current = guidedBreakStepIdx;
+    guidedBreakCompletedRef.current = guidedBreakCompleted;
+  }, [guidedBreakActive, guidedBreakStepIdx, guidedBreakCompleted]);
+
+  useEffect(() => {
+    if (!guidedBreakActive || guidedBreakRemainingSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setGuidedBreakRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          if (soundEnabledRef.current) {
+            playBreakCompleteChime();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [guidedBreakActive, guidedBreakRemainingSeconds]);
+
+  const startGuidedBreak = (durationMinutes: BreakDurationMinutes = DEFAULT_BREAK_DURATION_MINUTES) => {
+    setGuidedBreakDurationMinutes(durationMinutes);
+    setGuidedBreakRemainingSeconds(durationMinutes * 60);
+    setGuidedBreakStepIdx(0);
+    setGuidedBreakStepProgress(0);
+    setGuidedBreakCompleted(false);
+    guidedBreakHoldStartRef.current = null;
+    guidedBreakStepIdxRef.current = 0;
+    guidedBreakCompletedRef.current = false;
+    setGuidedBreakActive(true);
+    setBreakSidebarOpen(false);
+    setRagSidebarOpen(false);
+    setActiveTab('monitor');
+    if (!cameraActive) {
+      void startCamera();
+    }
+  };
+
+  const advanceGuidedMilestone = () => {
+    guidedBreakHoldStartRef.current = null;
+    setGuidedBreakStepProgress(0);
+    if (guidedBreakStepIdx + 1 < GUIDED_BREAK_MILESTONES.length) {
+      const nextIdx = guidedBreakStepIdx + 1;
+      guidedBreakStepIdxRef.current = nextIdx;
+      setGuidedBreakStepIdx(nextIdx);
+    } else {
+      guidedBreakCompletedRef.current = true;
+      setGuidedBreakCompleted(true);
+      if (soundEnabledRef.current) {
+        playBreakCompleteChime();
+      }
+    }
   };
 
   const handleClearHistory = () => {
@@ -1271,6 +1352,45 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
       setActiveAlerts(evaluation.activeAlerts);
       setProlongedAbsence(Boolean(evaluation.prolongedAbsence));
+
+      if (guidedBreakActiveRef.current && !guidedBreakCompletedRef.current) {
+        const currentIdx = guidedBreakStepIdxRef.current;
+        const milestone = GUIDED_BREAK_MILESTONES[currentIdx];
+        if (milestone) {
+          const matched = evaluateGuidedMilestone(
+            milestone.id,
+            landmarks ?? undefined,
+            features.avgConfidence,
+            evaluation.activeAlerts.length,
+          );
+          if (matched) {
+            if (guidedBreakHoldStartRef.current === null) {
+              guidedBreakHoldStartRef.current = nowEpochMs;
+            }
+            const heldMs = nowEpochMs - guidedBreakHoldStartRef.current;
+            const pct = Math.min(100, Math.round((heldMs / GUIDED_BREAK_HOLD_MS) * 100));
+            setGuidedBreakStepProgress(pct);
+            if (heldMs >= GUIDED_BREAK_HOLD_MS) {
+              guidedBreakHoldStartRef.current = null;
+              setGuidedBreakStepProgress(0);
+              if (currentIdx + 1 < GUIDED_BREAK_MILESTONES.length) {
+                const nextIdx = currentIdx + 1;
+                guidedBreakStepIdxRef.current = nextIdx;
+                setGuidedBreakStepIdx(nextIdx);
+              } else {
+                guidedBreakCompletedRef.current = true;
+                setGuidedBreakCompleted(true);
+                if (soundEnabledRef.current) {
+                  playBreakCompleteChime();
+                }
+              }
+            }
+          } else {
+            guidedBreakHoldStartRef.current = null;
+            setGuidedBreakStepProgress(0);
+          }
+        }
+      }
 
       if (topDeviation && topDeviation !== prevAlarmSoundKeyRef.current) {
         prevAlarmSoundKeyRef.current = topDeviation;
@@ -1937,17 +2057,9 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                 <button
                   type="button"
                   className="btn-ink btn-primary"
-                  onClick={() => {
-                    setAutoStartBreak(true);
-                    if (activeTab === 'monitor') {
-                      setRagSidebarOpen(false);
-                      setBreakSidebarOpen(true);
-                    } else {
-                      setActiveTab('break');
-                    }
-                  }}
+                  onClick={() => startGuidedBreak(DEFAULT_BREAK_DURATION_MINUTES)}
                 >
-                  Iniciar Pausa (2–5 min)
+                  Iniciar Pausa Guiada (2–5 min)
                 </button>
                 <button
                   type="button"
@@ -2054,13 +2166,122 @@ export function MonitorView({ onBack }: MonitorViewProps) {
               className={`monitor-video-frame ${
                 cameraActive &&
                 activeTab === 'monitor' &&
+                !guidedBreakActive &&
                 (activeAlerts.length > 0 || badPostureSeconds > 0)
                   ? 'is-bad-posture'
                   : ''
-              }`}
+              } ${activeTab === 'monitor' && guidedBreakActive ? 'guided-break-mode' : ''}`}
             >
               <video ref={videoRef} autoPlay playsInline muted className="monitor-video" />
               <canvas ref={canvasRef} className="monitor-canvas" />
+
+              {activeTab === 'monitor' && guidedBreakActive && (() => {
+                const currentMilestone = GUIDED_BREAK_MILESTONES[guidedBreakStepIdx];
+                return (
+                  <div className="guided-break-overlay" role="region" aria-label="Pausa ativa guiada pela câmera">
+                    <div className="guided-break-topbar">
+                      <div className="guided-break-title-group">
+                        <span className="guided-break-pill">Pausa Guiada pela Câmera</span>
+                        <strong className="guided-break-timer">
+                          {formatCountdown(guidedBreakRemainingSeconds)}
+                        </strong>
+                      </div>
+                      <div className="guided-break-durations">
+                        {BREAK_DURATION_OPTIONS_MINUTES.map((mins) => (
+                          <button
+                            key={mins}
+                            type="button"
+                            className={`guided-break-dur-btn ${guidedBreakDurationMinutes === mins ? 'active' : ''}`}
+                            onClick={() => {
+                              setGuidedBreakDurationMinutes(mins);
+                              setGuidedBreakRemainingSeconds(mins * 60);
+                            }}
+                          >
+                            {mins}m
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="guided-break-cancel-btn"
+                          onClick={() => setGuidedBreakActive(false)}
+                        >
+                          ✕ Sair
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="guided-break-milestones-row">
+                      {GUIDED_BREAK_MILESTONES.map((m, idx) => {
+                        const isDone = guidedBreakCompleted || idx < guidedBreakStepIdx;
+                        const isCurrent = !guidedBreakCompleted && idx === guidedBreakStepIdx;
+                        return (
+                          <div
+                            key={m.id}
+                            className={`guided-milestone-chip ${isDone ? 'done' : isCurrent ? 'current' : ''}`}
+                          >
+                            <span>{isDone ? '✓' : idx + 1}</span>
+                            <small>{m.title.replace(/^\d+\.\s*/, '')}</small>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="guided-break-card">
+                      {guidedBreakCompleted ? (
+                        <>
+                          <h3>Todos os marcos concluídos!</h3>
+                          <p>
+                            Você se levantou, alongou, hidratou-se e retornou alinhado. Clique abaixo
+                            para registrar a pausa.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <h3>{currentMilestone?.title}</h3>
+                          <p>{currentMilestone?.instruction}</p>
+                          <div className="guided-break-validation-row">
+                            <span className="guided-break-hint">
+                              {guidedBreakStepProgress > 0
+                                ? `Câmera validando... ${guidedBreakStepProgress}%`
+                                : currentMilestone?.hint}
+                            </span>
+                            <div className="guided-break-progress-track">
+                              <div
+                                className="guided-break-progress-fill"
+                                style={{ width: `${guidedBreakStepProgress}%` }}
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      <div className="guided-break-actions">
+                        {!guidedBreakCompleted && (
+                          <button
+                            type="button"
+                            className="btn-ink btn-white"
+                            onClick={advanceGuidedMilestone}
+                          >
+                            Pular marco →
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-ink btn-coral"
+                          onClick={() =>
+                            handleCompleteActiveBreak(
+                              guidedBreakDurationMinutes,
+                              guidedBreakDurationMinutes * 60 - guidedBreakRemainingSeconds,
+                            )
+                          }
+                        >
+                          ✓ Concluir Pausa
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {cameraActive && activeTab === 'monitor' && badPostureSeconds > 0 && (
                 <div className="video-posture-timer" role="timer" aria-live="polite">
@@ -2658,6 +2879,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                 completedBreaksCount={completedBreaks}
                 autoStart={autoStartBreak}
                 onChangeBreakInterval={handleChangeBreakInterval}
+                onStartGuidedBreak={startGuidedBreak}
                 onComplete={(mins, secs) => {
                   handleCompleteActiveBreak(mins, secs);
                   setBreakSidebarOpen(false);

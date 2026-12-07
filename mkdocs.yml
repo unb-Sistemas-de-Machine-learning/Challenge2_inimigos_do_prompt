@@ -59,6 +59,7 @@ nav:
   - Cartões e Esquema de Dados: cartoes-e-esquema.md
   - Protocolo de Coleta de Landmarks: protocolo-coleta-landmarks.md
   - Protocolo de Avaliação (RNF07): protocolo-avaliacao-rnf07.md
+  - Usabilidade e Compatibilidade (RNF04/RNF05/RNF13): protocolo-usabilidade-compatibilidade.md
   - Concordância do Agente de Visão: avaliacao-concordancia-visao.md
   - Experimento LLM Puro vs. RAG: experimento-llm-vs-rag.md
   - Validação de Limiares e Padrões Posturais: validacao-limiares-padroes-posturais.md

@@ -181,89 +181,91 @@ export function SessionDashboardPanel({
           {(() => {
             const totalCount = sortedDeviations.reduce((sum, d) => sum + d.count, 0);
             const palette = ['#ff6b4a', '#f59e0b', '#0d9488', '#6366f1', '#ec4899', '#3b82f6'];
-            const radius = 58;
+            const radius = 80;
             const circumference = 2 * Math.PI * radius;
             let cumulative = 0;
 
             return (
-              <div className="deviation-donut-card" aria-label="Gráfico de rosca de desvios por tipo">
-                <svg viewBox="0 0 160 160" className="deviation-donut-svg" role="img" aria-label={`Total de ${totalCount} desvios`}>
-                  <circle
-                    cx="80"
-                    cy="80"
-                    r={radius}
-                    fill="transparent"
-                    stroke="rgba(22, 22, 22, 0.08)"
-                    strokeWidth="22"
-                  />
-                  {totalCount > 0 &&
-                    sortedDeviations.map((item, idx) => {
-                      if (item.count <= 0) return null;
-                      const fraction = item.count / totalCount;
-                      const dash = fraction * circumference;
-                      const offset = -cumulative * circumference;
-                      cumulative += fraction;
-                      return (
-                        <circle
-                          key={item.type}
-                          cx="80"
-                          cy="80"
-                          r={radius}
-                          fill="transparent"
-                          stroke={palette[idx % palette.length]}
-                          strokeWidth="22"
-                          strokeDasharray={`${dash} ${circumference}`}
-                          strokeDashoffset={offset}
-                          transform="rotate(-90 80 80)"
-                        />
-                      );
-                    })}
-                </svg>
-                <div className="deviation-donut-center">
-                  <strong>{totalCount}</strong>
-                  <span>desvios</span>
+              <>
+                <div className="deviation-donut-card" aria-label="Gráfico de rosca de desvios por tipo">
+                  <svg
+                    viewBox="0 0 220 220"
+                    className="deviation-donut-svg"
+                    role="img"
+                    aria-label={`Total de ${totalCount} desvios`}
+                  >
+                    <circle
+                      cx="110"
+                      cy="110"
+                      r={radius}
+                      fill="transparent"
+                      stroke="rgba(22, 22, 22, 0.08)"
+                      strokeWidth="30"
+                    />
+                    {totalCount > 0 &&
+                      sortedDeviations.map((item, idx) => {
+                        if (item.count <= 0) return null;
+                        const fraction = item.count / totalCount;
+                        const dash = fraction * circumference;
+                        const offset = -cumulative * circumference;
+                        cumulative += fraction;
+                        return (
+                          <circle
+                            key={item.type}
+                            cx="110"
+                            cy="110"
+                            r={radius}
+                            fill="transparent"
+                            stroke={palette[idx % palette.length]}
+                            strokeWidth="30"
+                            strokeDasharray={`${dash} ${circumference}`}
+                            strokeDashoffset={offset}
+                            transform="rotate(-90 110 110)"
+                          />
+                        );
+                      })}
+                  </svg>
+                  <div className="deviation-donut-center">
+                    <strong>{totalCount}</strong>
+                    <span>desvios</span>
+                  </div>
                 </div>
-                <div className="deviation-donut-legend">
+
+                <div className="deviation-breakdown-list">
                   {sortedDeviations.map((item, idx) => {
+                    const card = KNOWLEDGE_CARDS[item.type];
+                    const color = palette[idx % palette.length];
                     const pct = totalCount > 0 ? Math.round((item.count / totalCount) * 100) : 0;
+                    const widthPct =
+                      item.count === 0 ? 0 : Math.max(8, Math.round((item.count / maxCount) * 100));
                     return (
-                      <div key={item.type} className="deviation-legend-item">
-                        <i
-                          className="deviation-legend-dot"
-                          style={{ background: palette[idx % palette.length] }}
-                        />
-                        <span>{KNOWLEDGE_CARDS[item.type].titulo}</span>
-                        <strong>{pct}%</strong>
+                      <div key={item.type} className="deviation-breakdown-row">
+                        <div className="deviation-row-top">
+                          <span className="deviation-row-label">
+                            <i className="deviation-legend-dot" style={{ background: color }} />
+                            <strong>{card.titulo}</strong>
+                          </span>
+                          <span className="deviation-row-stats">
+                            <strong>{pct}%</strong> · {item.count} ocorr. ·{' '}
+                            {formatDurationMs(item.totalDurationMs)}
+                          </span>
+                        </div>
+                        <div className="deviation-bar-track" aria-hidden="true">
+                          <div
+                            className={`deviation-bar-fill ${item.count > 0 ? 'has-data' : ''}`}
+                            style={{
+                              width: `${widthPct}%`,
+                              background: item.count > 0 ? color : undefined,
+                            }}
+                          />
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-              </div>
+              </>
             );
           })()}
-
-          <div className="deviation-breakdown-list">
-            {sortedDeviations.map((item) => {
-              const card = KNOWLEDGE_CARDS[item.type];
-              const widthPct = item.count === 0 ? 0 : Math.max(8, Math.round((item.count / maxCount) * 100));
-              return (
-                <div key={item.type} className="deviation-breakdown-row">
-                  <div className="deviation-row-top">
-                    <strong>{card.titulo}</strong>
-                    <span className="deviation-row-stats">
-                      <strong>{item.count}</strong> ocorr. · {formatDurationMs(item.totalDurationMs)}
-                    </span>
-                  </div>
-                  <div className="deviation-bar-track" aria-hidden="true">
-                    <div
-                      className={`deviation-bar-fill ${item.count > 0 ? 'has-data' : ''}`}
-                      style={{ width: `${widthPct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       </div>
 

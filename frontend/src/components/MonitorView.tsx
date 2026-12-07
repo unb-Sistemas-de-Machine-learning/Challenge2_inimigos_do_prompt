@@ -69,6 +69,7 @@ import {
   type NotificationPermissionState,
   type PostureAlertMode,
 } from './monitorNotifications';
+import { AuditModePanel } from './AuditModePanel';
 import {
   CALIBRATION_PROFILES,
   CalibrationCollector,
@@ -78,6 +79,7 @@ import {
   type CalibrationData,
   type CalibrationProfileId,
   type CalibrationProfilesMap,
+  type ExtractedFeatures,
   type LandmarkPoint,
 } from '../posture-engine/postureEngine';
 
@@ -85,7 +87,7 @@ interface MonitorViewProps {
   onBack: () => void;
 }
 
-type SidebarTab = 'calibrar' | 'monitor' | 'chat' | 'dashboard' | 'break';
+type SidebarTab = 'calibrar' | 'monitor' | 'chat' | 'dashboard' | 'break' | 'audit';
 
 const CALIBRATION_STORAGE_KEY = 'ergoai_calibration_v1';
 const CALIBRATION_PROFILES_STORAGE_KEY = 'ergoai_calibration_profiles_v1';
@@ -346,6 +348,11 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [prolongedAbsence, setProlongedAbsence] = useState(false);
   const [measured, setMeasured] = useState<Record<DeviationType, number> | null>(null);
   const [ratios, setRatios] = useState<Record<DeviationType, number> | null>(null);
+  const [auditAvgConfidence, setAuditAvgConfidence] = useState(0);
+  const [auditLatencyMs, setAuditLatencyMs] = useState<number | null>(null);
+  const [auditLandmarks, setAuditLandmarks] = useState<
+    ExtractedFeatures['snapshotLandmarks'] | null
+  >(null);
   const [ragRecommendation, setRagRecommendation] =
     useState<RecommendationResponse | null>(null);
   const [ragSourceStatus, setRagSourceStatus] = useState<
@@ -1036,6 +1043,9 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
       const evaluation = comparatorRef.current.evaluate(features);
       lastConfidenceRef.current = features.avgConfidence;
+      setAuditAvgConfidence(features.avgConfidence);
+      setAuditLatencyMs(evaluation.evaluationLatencyMs);
+      setAuditLandmarks(features.snapshotLandmarks ?? null);
       const nowEpochMs = Date.now();
       const activeSet = new Set<KnowledgeCardType>(evaluation.activeAlerts);
       if (evaluation.prolongedAbsence) {
@@ -1429,6 +1439,13 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           >
             5. Pausa Ativa{breakDue ? ' · Agora' : ''}
           </button>
+          <button
+            type="button"
+            className={`monitor-seg-btn ${activeTab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveTab('audit')}
+          >
+            6. Auditoria
+          </button>
         </div>
 
         <div className={`monitor-status-pill ${cameraActive ? 'online' : ''}`}>
@@ -1619,10 +1636,31 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             />
           )}
 
+          {activeTab === 'audit' && (
+            <AuditModePanel
+              cameraActive={cameraActive}
+              liveStatus={liveStatus}
+              activeProfile={activeProfile}
+              toleranceFactor={toleranceFactor}
+              avgConfidence={auditAvgConfidence}
+              evaluationLatencyMs={auditLatencyMs}
+              activeAlerts={activeAlerts}
+              prolongedAbsence={prolongedAbsence}
+              measured={measured}
+              ratios={ratios}
+              snapshotLandmarks={auditLandmarks}
+              ragRecommendation={ragRecommendation}
+              ragSourceStatus={ragSourceStatus}
+            />
+          )}
+
           <div
             className={`monitor-stage-grid ${activeTab === 'calibrar' ? 'split-1x2' : ''}`}
             style={
-              activeTab === 'chat' || activeTab === 'dashboard' || activeTab === 'break'
+              activeTab === 'chat' ||
+              activeTab === 'dashboard' ||
+              activeTab === 'break' ||
+              activeTab === 'audit'
                 ? { display: 'none' }
                 : undefined
             }

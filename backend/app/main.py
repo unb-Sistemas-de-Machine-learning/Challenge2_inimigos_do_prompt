@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -11,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import routes
 from app.api.audit_routes import router as audit_router
+from app.core.config import Settings
 from app.observability.middleware import ObservabilityMiddleware
 
 
@@ -34,9 +34,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-allowed_origins = os.getenv(
-    "ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8000"
-).split(",")
+allowed_origins = Settings().allowed_origins.split(",")
 
 app.add_middleware(
     CORSMiddleware,

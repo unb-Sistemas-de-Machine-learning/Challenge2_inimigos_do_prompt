@@ -12,5 +12,5 @@ pagina: null
 trecho: null
 aviso_heuristica: "Heurística operacional do ErgoAI: a detecção de ausência prolongada pela webcam e o reinício dos alertas são regras do sistema, sem citação normativa direta na NR-17 ou na OMS 2020."
 versao_cartao: "1"
-status: rascunho
-revisado_por: []
+status: aprovado
+revisado_por: ["cvbmiranda"]

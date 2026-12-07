@@ -2,10 +2,30 @@ import { KNOWLEDGE_CARDS } from '../data/knowledgeCards';
 import type { DeviationType } from '../types/contracts';
 
 export const NOTIFY_PERSISTENCE_MS = 30_000;
-export const NOTIFY_COOLDOWN_MS = 5 * 60_000;
+export const POPUP_SYSTEM_NOTIFY_PERSISTENCE_MS = 3_000;
+export const NOTIFY_COOLDOWN_MS = 30_000;
+export const ALERT_MODE_STORAGE_KEY = 'ergoai.posture_alert_mode';
 const NOTIFY_BODY_MAX_CHARS = 180;
 
+export type PostureAlertMode = 'pip' | 'popup';
 export type NotificationPermissionState = NotificationPermission | 'unsupported';
+
+export function loadAlertMode(): PostureAlertMode {
+  try {
+    const saved = localStorage.getItem(ALERT_MODE_STORAGE_KEY);
+    return saved === 'popup' ? 'popup' : 'pip';
+  } catch {
+    return 'pip';
+  }
+}
+
+export function saveAlertMode(mode: PostureAlertMode): void {
+  try {
+    localStorage.setItem(ALERT_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignora indisponibilidade de storage
+  }
+}
 
 export function getNotificationPermission(): NotificationPermissionState {
   if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -16,9 +36,10 @@ export function getNotificationPermission(): NotificationPermissionState {
 
 /**
  * Decide se um desvio persistente deve virar notificação do sistema (RF08).
- * Só notifica com a aba oculta: com a página visível os alertas visuais já bastam.
+ * Só notifica no modo 'popup' e com a aba oculta (com a aba visível, o pop-up no topo atende).
  */
 export function shouldNotifyDeviation(params: {
+  alertMode?: PostureAlertMode;
   notificationsEnabled: boolean;
   permission: NotificationPermissionState;
   label: DeviationType | null;
@@ -29,6 +50,9 @@ export function shouldNotifyDeviation(params: {
   minPersistenceMs?: number;
   cooldownMs?: number;
 }): boolean {
+  if (params.alertMode && params.alertMode !== 'popup') {
+    return false;
+  }
   if (!params.notificationsEnabled || params.permission !== 'granted') {
     return false;
   }
@@ -42,6 +66,28 @@ export function shouldNotifyDeviation(params: {
     return true;
   }
   return params.nowMs - params.lastNotifiedAtMs >= (params.cooldownMs ?? NOTIFY_COOLDOWN_MS);
+}
+
+/**
+ * Seleciona o desvio a ser exibido no pop-up fixo do topo da tela quando o modo 'popup'
+ * está ativo e a aba está visível.
+ */
+export function getActiveTopPopupDeviation(params: {
+  alertMode: PostureAlertMode;
+  ragAlertsEnabled: boolean;
+  activeAlerts: DeviationType[];
+  dismissedDeviations: ReadonlySet<DeviationType>;
+  prolongedAbsence?: boolean;
+}): DeviationType | null {
+  if (params.alertMode !== 'popup' || !params.ragAlertsEnabled || params.prolongedAbsence) {
+    return null;
+  }
+  for (const deviation of params.activeAlerts) {
+    if (!params.dismissedDeviations.has(deviation)) {
+      return deviation;
+    }
+  }
+  return null;
 }
 
 /**

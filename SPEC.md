@@ -579,6 +579,7 @@ Representa uma recomendação fundamentada.
       "source": "Fonte identificada",
       "section": "Seção identificada",
       "page": 12,
+      "url": "https://example.org/fonte-oficial",
       "exact_quote": "Trecho recuperado do documento"
     }
   ]
@@ -586,6 +587,7 @@ Representa uma recomendação fundamentada.
 ```
 
 Nunca preencher `exact_quote` com texto gerado pelo modelo. O trecho deve ser recuperado da fonte.
+A URL vem dos metadados do mesmo trecho e pode ser nula em índices legados sem esse campo.
 
 ## 9.4. SafetyDecision
 

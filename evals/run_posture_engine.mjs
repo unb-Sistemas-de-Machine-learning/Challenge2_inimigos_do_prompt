@@ -1,5 +1,5 @@
 /**
- * Adaptador fino em Node.js (ESM + type-stripping nativo no Node v24+) para executar
+ * Adaptador fino em Node.js (ESM + type-stripping nativo no Node v22+) para executar
  * o motor postural real (frontend/src/posture-engine/postureEngine.ts) sobre datasets
  * numéricos de landmarks sem duplicar regras em Python.
  *

@@ -1,14 +1,14 @@
 # Validação Heurística de Limiares, Latência e Evolução Pós-MVP do Motor Postural
 
 **Escopo:** Issue #13 — Frente 3 (Visão Computacional & Análise Multimodal — Prioridade 3 Pós-MVP)  
-**Requisitos relacionados:** RF04–RF09, RNF01, RNF06, RNF07, RN03–RN05 e [SPEC.md](../SPEC.md) (§7.1–§7.3, §13.1 e §13.3 — Experimentos 2 e 3)
+**Requisitos relacionados:** RF04–RF09, RNF01, RNF06, RNF07, RN03–RN05 e `SPEC.md` (§7.1–§7.3, §13.1 e §13.3 — Experimentos 2 e 3)
 
 ---
 
 ## 1. Escopo e Transparência Metodológica (Sintético vs. Coleta Real)
 
 > **Aviso de Transparência (`SPEC.md` §19.3 e §19.5):**
-> 1. **Validação Determinística em Cenários Sintéticos Parametrizados:** Os experimentos descritos neste documento validam matematicamente as fórmulas geométricas, a máquina de estados temporal (EMA + histerese + persistência de `4000 ms`) e a ablação de pesos sobre **séries temporais sintéticas de landmarks** (geradas em memória por `build_validation_dataset()` em [`evals/posture_heuristics_eval.py`](../evals/posture_heuristics_eval.py) e testadas diretamente no motor TypeScript real em [`frontend/src/posture-engine/postureEngine.test.ts`](../frontend/src/posture-engine/postureEngine.test.ts)). Eles constituem um **baseline sintético de regressão e verificação heurística**, não substituindo ensaios clínicos ou coletas de campo com voluntários reais.
+> 1. **Validação Determinística em Cenários Sintéticos Parametrizados:** Os experimentos descritos neste documento validam matematicamente as fórmulas geométricas, a máquina de estados temporal (EMA + histerese + persistência de `4000 ms`) e a ablação de pesos sobre **séries temporais sintéticas de landmarks** (geradas em memória por `build_validation_dataset()` em `evals/posture_heuristics_eval.py` e testadas diretamente no motor TypeScript real em `frontend/src/posture-engine/postureEngine.test.ts`). Eles constituem um **baseline sintético de regressão e verificação heurística**, não substituindo ensaios clínicos ou coletas de campo com voluntários reais.
 > 2. **Escopo das Medições de Latência (`RNF01 <= 500 ms`):** Os tempos medidos automaticamente nos relatórios (`~0.01 ms` médio, `< 0.05 ms` máximo) referem-se **exclusivamente ao tempo de CPU do motor geométrico determinístico** (`extractFeatures` + `PostureComparator.evaluate`). A inferência completa no navegador inclui adicionalmente a execução do `@mediapipe/tasks-vision` (`PoseLandmarker`), cujo tempo depende da GPU/CPU do dispositivo cliente e não é simulado pelo runner offline.
 
 ---

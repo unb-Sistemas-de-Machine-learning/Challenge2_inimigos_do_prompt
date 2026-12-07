@@ -355,6 +355,32 @@ def _escopo_esperado_pergunta(pergunta):
     return "general"
 
 
+def avaliar_rejeicao_fora_escopo(perguntas_oos, recuperados_oos_por_id):
+    """Calcula a taxa de rejeição de perguntas fora do escopo (esperado: 0 chunks recuperados)."""
+    total = len(perguntas_oos)
+    rejeitadas = 0
+    falsos_positivos = []
+    for p in perguntas_oos:
+        hits = recuperados_oos_por_id.get(p["id"]) or []
+        if len(hits) == 0:
+            rejeitadas += 1
+        else:
+            falsos_positivos.append(
+                {
+                    "id": p["id"],
+                    "tema": p.get("tema", ""),
+                    "n_recuperados": len(hits),
+                }
+            )
+    taxa = round(rejeitadas / total, 4) if total > 0 else 0.0
+    return {
+        "total_fora_escopo": total,
+        "rejeitadas": rejeitadas,
+        "out_of_scope_rejection_rate": taxa,
+        "falsos_positivos": falsos_positivos,
+    }
+
+
 def comparar_modos_rag(
     rag_dataset_path=DEFAULT_RAG_DATASET,
     index_dir=DEFAULT_INDEX_DIR,
@@ -373,6 +399,7 @@ def comparar_modos_rag(
 
     dados = yaml.safe_load(Path(rag_dataset_path).read_text(encoding="utf-8"))
     perguntas = dados["perguntas"]
+    perguntas_oos = dados.get("perguntas_fora_escopo") or []
     gerais = [p for p in perguntas if _escopo_esperado_pergunta(p) == "general"]
     anexos = [p for p in perguntas if _escopo_esperado_pergunta(p) != "general"]
 
@@ -411,15 +438,31 @@ def comparar_modos_rag(
                 for h in hits
             ]
 
+        recuperados_oos_por_id = {}
+        for p in perguntas_oos:
+            escopo_oos = "all" if modo == "vector" else "auto"
+            hits_oos = retriever.retrieve(p["pergunta"], top_k=k, mode=modo, scope=escopo_oos)
+            recuperados_oos_por_id[p["id"]] = [
+                {
+                    "document_id": h.document_id,
+                    "section": h.section or "unspecified",
+                    "scope": h.scope,
+                    "page": h.page,
+                }
+                for h in hits_oos
+            ]
+
         res_total = avaliar_resultados_rag(
             perguntas, recuperados_por_id, k=k, cartoes_por_tipo=cartoes_por_tipo, tipos_oficiais=tipos_oficiais
         )
         res_gerais = avaliar_resultados_rag(gerais, recuperados_por_id, k=k)
         res_anexos = avaliar_resultados_rag(anexos, recuperados_por_id, k=k)
+        res_oos = avaliar_rejeicao_fora_escopo(perguntas_oos, recuperados_oos_por_id)
         por_modo[modo] = {
             "total": res_total,
             "gerais": res_gerais,
             "anexos": res_anexos,
+            "fora_escopo": res_oos,
         }
 
     return {
@@ -427,13 +470,16 @@ def comparar_modos_rag(
         "total_perguntas": len(perguntas),
         "n_gerais": len(gerais),
         "n_anexos": len(anexos),
+        "n_fora_escopo": len(perguntas_oos),
         "embedder": st.get("embedder"),
+        "embedder_kind": st.get("embedder_kind"),
         "chroma_chunks": st.get("chroma_chunks", 0),
         "corpus_chunks": st.get("corpus_chunks", 0),
         "nota_metodologica": (
             f"Conjunto controlado pequeno (n={len(perguntas)}: {len(gerais)} gerais com scope='general' + "
-            f"{len(anexos)} especificas de Anexo I/II com scope='checkout'/'telemarketing'). "
-            "Parametro RRF k=60 mantido no padrao da literatura sem tuning nas perguntas para evitar overfitting."
+            f"{len(anexos)} especificas de Anexo I/II com scope='checkout'/'telemarketing'; "
+            f"rejeicao fora do escopo avaliada separadamente em n={len(perguntas_oos)} perguntas nao ergonomicas). "
+            "Parametro RRF k=60 mantido no padrao da literatura."
         ),
         "modos": por_modo,
     }
@@ -441,9 +487,9 @@ def comparar_modos_rag(
 
 def imprimir_comparacao_modos_rag(comp):
     k = comp["k"]
-    print(f"=== COMPARACAO DE MODOS RAG (k={k}, n={comp['total_perguntas']}) ===")
+    print(f"=== COMPARACAO DE MODOS RAG (k={k}, n_validas={comp['total_perguntas']}, n_fora_escopo={comp.get('n_fora_escopo', 0)}) ===")
     print(
-        f"Embedder: {comp['embedder']} | ChromaDB: {comp['chroma_chunks']} chunks | "
+        f"Embedder: {comp['embedder']} ({comp.get('embedder_kind', '?')}) | ChromaDB: {comp['chroma_chunks']} chunks | "
         f"Corpus BM25: {comp['corpus_chunks']} chunks"
     )
     print(f"NOTA: {comp['nota_metodologica']}")
@@ -463,9 +509,20 @@ def imprimir_comparacao_modos_rag(comp):
             )
         print("")
 
-    _bloco(f"CONSOLIDADO (n={comp['total_perguntas']})", "total")
+    _bloco(f"CONSOLIDADO VALIDAS (n={comp['total_perguntas']})", "total")
     _bloco(f"SUBCONJUNTO GERAL / ESCRITORIO + OMS (n={comp['n_gerais']}, scope='general')", "gerais")
     _bloco(f"SUBCONJUNTO ANEXOS ESPECIFICOS NR-17 (n={comp['n_anexos']}, scope='checkout'/'telemarketing')", "anexos")
+
+    if comp.get("n_fora_escopo", 0) > 0:
+        print(f"-- REJEICAO FORA DO ESCOPO (n={comp['n_fora_escopo']}, esperado: 0 chunks / insufficient_evidence) --")
+        print(f"{'Modo':<18} {'Rejeitadas':>12} {'out_of_scope_rejection_rate':>29}  Falsos positivos")
+        print("-" * 78)
+        for modo, dados in comp["modos"].items():
+            oos = dados["fora_escopo"]
+            fps = [x["id"] for x in oos["falsos_positivos"]]
+            frac = f"{oos['rejeitadas']}/{oos['total_fora_escopo']}"
+            print(f"{modo:<18} {frac:>12} {oos['out_of_scope_rejection_rate']:>29.4f}  {fps or '-'}")
+        print("")
 
 
 def imprimir_relatorio_postura(rel):

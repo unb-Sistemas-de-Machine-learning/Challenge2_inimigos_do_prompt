@@ -71,4 +71,4 @@ jobs:
       - name: Instalar MkDocs Material e validar build
         run: |
           pip install --no-cache-dir mkdocs-material
-          mkdocs build
+          mkdocs build --strict

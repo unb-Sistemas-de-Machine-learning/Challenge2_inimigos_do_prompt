@@ -79,6 +79,7 @@ export interface EvidenceItem {
   source: string;
   section?: string;
   page?: number;
+  url?: string | null;
   exact_quote: string;
 }
 
@@ -112,6 +113,7 @@ export interface SetupAnalysis {
   analysis_id: string;
   observations: SetupObservation[];
   limitations: string[];
+  adjustments?: string[];
 }
 
 export interface ChatRequest {

@@ -18,6 +18,11 @@ logger = logging.getLogger(__name__)
 
 COLECAO = "ergonomia"
 RRF_K = 60.0  # Parâmetro padrão da literatura de RRF (fixo, não tunado no conjunto de teste)
+# Limiares de corte de relevância calibrados empiricamente no corpus real (507 chunks, L2 quadrática no ChromaDB).
+# Em vetores L2-normalizados, distância L2² = 1.20 equivale a similaridade de cosseno >= 0.40.
+DEFAULT_MAX_VECTOR_DISTANCE = 1.20
+DEFAULT_MIN_BM25_SCORE = 6.0
+_MIN_CORPUS_FOR_BM25_THRESHOLD = 20
 
 RetrievalMode = Literal["vector", "vector_filtered", "bm25_filtered", "hybrid_filtered"]
 ScopeFilter = Literal["auto", "general", "checkout", "telemarketing", "all"]
@@ -103,21 +108,34 @@ class RetrievedChunk:
     text: str
     score: float
     scope: str = "general"
+    url: str | None = None
 
-    def to_evidence_item(self) -> EvidenceItem:
+    def to_evidence_item(self, *, exact_quote: str | None = None) -> EvidenceItem:
         """Converte o chunk recuperado para EvidenceItem com `exact_quote` literal."""
         return EvidenceItem(
             document_id=self.document_id,
             source=self.source,
             section=self.section,
             page=self.page,
-            exact_quote=self.text,
+            url=self.url,
+            exact_quote=self.text if exact_quote is None else exact_quote,
         )
 
 
 def chunks_to_evidence(chunks: list[RetrievedChunk]) -> list[EvidenceItem]:
     """Converte uma lista de chunks recuperados para `GroundedRecommendation.evidence[]`."""
     return [c.to_evidence_item() for c in chunks if c.text]
+
+
+def _classify_embedder_kind(
+    embedder_name: str | None,
+    embedder_loaded: bool,
+) -> Literal["semantic", "hash", "none"]:
+    if not embedder_loaded or not embedder_name:
+        return "none"
+    if embedder_name.strip().lower() == "hash":
+        return "hash"
+    return "semantic"
 
 
 class HybridRetriever:
@@ -129,18 +147,42 @@ class HybridRetriever:
         corpus_chunks_path: str | Path,
         kb_manifest_path: str | Path | None = None,
         embedder_override: str | None = None,
+        max_vector_distance: float | None = None,
+        min_bm25_score: float | None = None,
+        *,
+        expected_embedder: str | None = None,
+        require_index_manifest: bool = False,
     ) -> None:
         self.chroma_persist_dir = Path(chroma_persist_dir)
         self.corpus_chunks_path = Path(corpus_chunks_path)
         self.kb_manifest_path = Path(kb_manifest_path) if kb_manifest_path else None
         self.embedder_override = embedder_override
+        self.expected_embedder = expected_embedder
+        self.require_index_manifest = require_index_manifest or bool(expected_embedder)
+        self.max_vector_distance = max_vector_distance
+        self.min_bm25_score = min_bm25_score
 
         self._corpus_records: list[dict[str, Any]] = []
         self._corpus_tokens: list[list[str]] = []
         self._bm25: BM25Okapi | None = None
         self._embedder_cache: tuple[str, Any] | None = None
         self._degradation_logged_reasons: set[str] = set()
+        self._hash_embedder_warned: bool = False
         self._load_corpus()
+
+    def _effective_min_bm25_score(self) -> float:
+        if self.min_bm25_score is not None:
+            return float(self.min_bm25_score)
+        if len(self._corpus_records) >= _MIN_CORPUS_FOR_BM25_THRESHOLD:
+            return DEFAULT_MIN_BM25_SCORE
+        return 0.0
+
+    def _effective_max_vector_distance(self, embedder_name: str | None) -> float | None:
+        if self.max_vector_distance is not None:
+            return float(self.max_vector_distance)
+        if _classify_embedder_kind(embedder_name, True) == "hash":
+            return None
+        return DEFAULT_MAX_VECTOR_DISTANCE
 
     def _load_corpus(self) -> None:
         if not self.corpus_chunks_path.exists():
@@ -165,14 +207,15 @@ class HybridRetriever:
         if self.kb_manifest_path:
             candidates.append(self.kb_manifest_path)
         sibling = self.corpus_chunks_path.parent / "manifest.json"
-        if sibling not in candidates:
+        if not self.require_index_manifest and sibling not in candidates:
             candidates.append(sibling)
         for path in candidates:
-            if path.exists():
-                try:
-                    return json.loads(path.read_text(encoding="utf-8"))
-                except json.JSONDecodeError:
-                    continue
+            try:
+                manifest = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(manifest, dict) and isinstance(manifest.get("parametros"), dict):
+                return manifest
         return {}
 
     def _get_chroma_collection(self):
@@ -196,34 +239,58 @@ class HybridRetriever:
                 reason,
             )
 
+    def _warn_hash_embedder_once(self) -> None:
+        if not self._hash_embedder_warned:
+            self._hash_embedder_warned = True
+            logger.warning(
+                "Busca vetorial operando com embedder 'hash' (apenas testes/CI; sem embeddings semânticos reais)."
+            )
+
     def _resolve_embedder(self) -> tuple[Any | None, str | None, str | None]:
         """Carrega o embedder configurado (com cache) e retorna (embedder, nome, erro)."""
-        embedder_name = self.embedder_override
-        if not embedder_name:
-            manifest = self._read_manifest()
-            embedder_name = manifest.get("parametros", {}).get("embedder") or None
+        manifest_embedder = self._read_manifest().get("parametros", {}).get("embedder")
+        if not isinstance(manifest_embedder, str) or not manifest_embedder.strip():
+            manifest_embedder = None
+        if self.require_index_manifest and not manifest_embedder:
+            return (
+                None,
+                None,
+                "Manifesto do índice ausente ou inválido; verifique RAG_MANIFEST_PATH.",
+            )
+        if self.expected_embedder and self.expected_embedder != manifest_embedder:
+            reason = (
+                f"Embedder esperado (RAG_EMBEDDER={self.expected_embedder}) "
+                f"diverge do manifesto do índice ({manifest_embedder})."
+            )
+            return None, manifest_embedder, reason
+
+        embedder_name = self.expected_embedder or self.embedder_override or manifest_embedder
         if not embedder_name:
             return None, None, "Nenhum embedder configurado no manifesto ou override."
         if self._embedder_cache is not None and self._embedder_cache[0] == embedder_name:
+            if embedder_name.strip().lower() == "hash":
+                self._warn_hash_embedder_once()
             return self._embedder_cache[1], embedder_name, None
         try:
             from knowledge_base.embed import get_embedder
 
             embedder = get_embedder(embedder_name)
             self._embedder_cache = (embedder_name, embedder)
+            if embedder_name.strip().lower() == "hash":
+                self._warn_hash_embedder_once()
             return embedder, embedder_name, None
         except Exception as exc:  # noqa: BLE001 - ambiente pode não ter --extra rag instalado
             reason = f"Falha ao carregar embedder '{embedder_name}': {exc}"
             return None, embedder_name, reason
 
-    def _encode_for_chroma(self, query: str) -> tuple[list[list[float]] | None, str | None]:
-        embedder, _, err = self._resolve_embedder()
+    def _encode_for_chroma(self, query: str) -> tuple[list[list[float]] | None, str | None, str | None]:
+        embedder, embedder_name, err = self._resolve_embedder()
         if embedder is None:
-            return None, err
+            return None, embedder_name, err
         try:
-            return embedder.encode([query]), None
+            return embedder.encode([query]), embedder_name, None
         except Exception as exc:  # noqa: BLE001
-            return None, f"Falha ao gerar embedding da consulta: {exc}"
+            return None, embedder_name, f"Falha ao gerar embedding da consulta: {exc}"
 
     def status(self) -> dict[str, Any]:
         """Retorna estado efetivo dos índices (ChromaDB, corpus BM25, embedder e eventual degradação)."""
@@ -238,8 +305,10 @@ class HybridRetriever:
         corpus_count = len(self._corpus_records)
         params = self._read_manifest().get("parametros", {})
         metadata_schema = params.get("metadata_schema")
-        embedder_name = self.embedder_override or params.get("embedder")
+        configured_name = self.embedder_override or params.get("embedder")
+        embedder_name = configured_name if isinstance(configured_name, str) else None
         embedder_loaded = False
+        embedder_kind: Literal["semantic", "hash", "none"] = "none"
         degraded_reason: str | None = None
 
         if chroma_count > 0:
@@ -247,9 +316,21 @@ class HybridRetriever:
             embedder_name = resolved_name or embedder_name
             if embedder_obj is not None:
                 embedder_loaded = True
+                embedder_kind = _classify_embedder_kind(embedder_name, True)
                 mode = "hybrid_chroma_bm25"
                 status_val = "indexed"
-                detail = f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25."
+                if embedder_kind == "hash":
+                    self._warn_hash_embedder_once()
+                    degraded_reason = (
+                        "Busca vetorial operando com embedder 'hash' "
+                        "(apenas testes/CI, sem embeddings semânticos reais)."
+                    )
+                    detail = (
+                        f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25 "
+                        "em modo hash (apenas testes/CI, sem embeddings semânticos reais)."
+                    )
+                else:
+                    detail = f"Índice vetorial ChromaDB ativo ({chroma_count} chunks) com busca híbrida BM25."
             else:
                 degraded_reason = emb_err or "Embedder vetorial indisponível."
                 if corpus_count > 0:
@@ -283,8 +364,9 @@ class HybridRetriever:
             "chroma_chunks": chroma_count,
             "corpus_chunks": corpus_count,
             "retrieval_mode": mode,
-            "metadata_schema": metadata_schema,
+            "metadata_schema": metadata_schema if isinstance(metadata_schema, str) else None,
             "embedder": embedder_name,
+            "embedder_kind": embedder_kind,
             "embedder_loaded": embedder_loaded,
             "degraded_reason": degraded_reason,
         }
@@ -317,8 +399,9 @@ class HybridRetriever:
         rrf_scores: dict[str, float] = {}
         chunk_by_id: dict[str, dict[str, Any]] = {}
 
-        # 1. Busca lexical BM25Okapi no corpus JSONL
+        # 1. Busca lexical BM25Okapi no corpus JSONL (com corte mínimo de relevância)
         if use_bm25 and self._bm25 is not None and self._corpus_records:
+            min_bm25 = self._effective_min_bm25_score()
             bm25_scores = self._bm25.get_scores(query_tokens)
             ranked_indices = sorted(
                 range(len(bm25_scores)),
@@ -328,7 +411,7 @@ class HybridRetriever:
             rank = 1
             for idx in ranked_indices:
                 score = float(bm25_scores[idx])
-                if score <= 0.0:
+                if score <= 0.0 or score < min_bm25:
                     break
                 rec = self._corpus_records[idx]
                 meta = rec.get("metadata", {})
@@ -342,13 +425,13 @@ class HybridRetriever:
                 if rank > max(top_k * 4, 15):
                     break
 
-        # 2. Busca vetorial no ChromaDB (com filtro nativo por `scope` quando aplicável)
+        # 2. Busca vetorial no ChromaDB (com filtro nativo por `scope` e corte por distância)
         if use_vector:
             col = self._get_chroma_collection()
             if col is None:
                 self._warn_degradation_once("Índice ChromaDB ausente ou indisponível.", mode)
             else:
-                emb, emb_err = self._encode_for_chroma(query)
+                emb, embedder_name, emb_err = self._encode_for_chroma(query)
                 if emb is None:
                     self._warn_degradation_once(emb_err or "Embedder vetorial indisponível.", mode)
                 else:
@@ -357,6 +440,7 @@ class HybridRetriever:
                         query_kwargs: dict[str, Any] = {
                             "query_embeddings": emb,
                             "n_results": n_candidates,
+                            "include": ["documents", "metadatas", "distances"],
                         }
                         where_filter = _build_chroma_where(allowed_scopes)
                         if where_filter is not None:
@@ -365,8 +449,13 @@ class HybridRetriever:
                         ids = res.get("ids", [[]])[0]
                         docs = res.get("documents", [[]])[0]
                         metas = res.get("metadatas", [[]])[0]
+                        raw_dists = res.get("distances")
+                        dists = raw_dists[0] if raw_dists else [None] * len(ids)
+                        max_dist = self._effective_max_vector_distance(embedder_name)
                         rank = 1
-                        for cid, doc, meta in zip(ids, docs, metas):
+                        for cid, doc, meta, dist in zip(ids, docs, metas, dists):
+                            if max_dist is not None and dist is not None and float(dist) > max_dist:
+                                continue
                             chunk_scope = infer_chunk_scope(meta)
                             if allowed_scopes is not None and chunk_scope not in allowed_scopes:
                                 continue
@@ -392,6 +481,7 @@ class HybridRetriever:
             meta = rec.get("metadata", {})
             raw_page = meta.get("page")
             page = int(raw_page) if isinstance(raw_page, (int, float)) else None
+            raw_url = meta.get("url")
             results.append(
                 RetrievedChunk(
                     chunk_id=cid,
@@ -402,6 +492,7 @@ class HybridRetriever:
                     text=str(rec.get("text", "")),
                     score=round(rrf_scores[cid], 6),
                     scope=infer_chunk_scope(meta),
+                    url=raw_url if isinstance(raw_url, str) and raw_url else None,
                 )
             )
         return results

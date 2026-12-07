@@ -309,6 +309,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       alertCooldownMs: 5000,
       singleActiveAlert: true,
       thresholdScale: 2.2,
+      prolongedAbsenceMs: 8000,
     }),
   );
   const calibrationRef = useRef<CalibrationData | null>(null);
@@ -538,6 +539,9 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [liveStatus, setLiveStatus] = useState<string>('Aguardando webcam');
   const [activeAlerts, setActiveAlerts] = useState<DeviationType[]>([]);
   const [prolongedAbsence, setProlongedAbsence] = useState(false);
+  const [absenceSeconds, setAbsenceSeconds] = useState(0);
+  const autoBreakCountedRef = useRef(false);
+  const absenceStartedAtRef = useRef<number | null>(null);
   const [measured, setMeasured] = useState<Record<DeviationType, number> | null>(null);
   const [ratios, setRatios] = useState<Record<DeviationType, number> | null>(null);
   const [auditAvgConfidence, setAuditAvgConfidence] = useState(0);
@@ -1476,7 +1480,32 @@ export function MonitorView({ onBack }: MonitorViewProps) {
         }
 
         setActiveAlerts(evaluation.activeAlerts);
-        setProlongedAbsence(Boolean(evaluation.prolongedAbsence));
+        const isAbsentNow = Boolean(evaluation.prolongedAbsence);
+        setProlongedAbsence(isAbsentNow);
+        if (isAbsentNow) {
+          if (absenceStartedAtRef.current === null) {
+            absenceStartedAtRef.current = nowEpochMs;
+          }
+          const nextAbsenceSec = Math.max(
+            1,
+            Math.floor((nowEpochMs - absenceStartedAtRef.current) / 1000),
+          );
+          setAbsenceSeconds((prev) => (prev === nextAbsenceSec ? prev : nextAbsenceSec));
+          if (!autoBreakCountedRef.current) {
+            autoBreakCountedRef.current = true;
+            completedBreaksRef.current += 1;
+            setCompletedBreaks(completedBreaksRef.current);
+            setActiveSeatedSeconds(0);
+            activeSeatedSecondsRef.current = 0;
+            setBreakSnoozeSeconds(0);
+            breakSnoozeSecondsRef.current = 0;
+            lastBreakNotifiedRef.current = undefined;
+          }
+        } else {
+          autoBreakCountedRef.current = false;
+          absenceStartedAtRef.current = null;
+          setAbsenceSeconds((prev) => (prev === 0 ? prev : 0));
+        }
 
         if (topDeviation && topDeviation !== prevAlarmSoundKeyRef.current) {
           prevAlarmSoundKeyRef.current = topDeviation;
@@ -2477,6 +2506,20 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                   </div>
                 );
               })()}
+
+              {cameraActive &&
+                activeTab === 'monitor' &&
+                !guidedBreakActive &&
+                prolongedAbsence && (
+                  <div className="auto-absence-overlay" role="status" aria-live="polite">
+                    <span className="auto-absence-badge">Pausa Automática · RF21</span>
+                    <strong>Você saiu do enquadramento</strong>
+                    <p>
+                      Pausa contabilizada automaticamente ({String(Math.floor(absenceSeconds / 60)).padStart(2, '0')}:
+                      {String(absenceSeconds % 60).padStart(2, '0')}) — contador sentado zerado ✓
+                    </p>
+                  </div>
+                )}
 
               {cameraActive && activeTab === 'monitor' && badPostureSeconds > 0 && (
                 <div className="video-posture-timer" role="timer" aria-live="polite">

@@ -4312,3 +4312,48 @@ body {
     justify-content: center;
   }
 }
+
+/* Overlay de Pausa Automática ao sair do enquadramento */
+.auto-absence-overlay {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: min(440px, calc(100% - 1.5rem));
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid #0d9488;
+  border-radius: 16px;
+  padding: 0.75rem 1rem;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.25rem;
+}
+
+.auto-absence-badge {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.16rem 0.6rem;
+  border-radius: 999px;
+}
+
+.auto-absence-overlay strong {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.auto-absence-overlay p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}

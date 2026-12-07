@@ -1385,9 +1385,10 @@
 <h1 id="politica-de-privacidade-retencao-zero-e-protecao-na-foto-do-setup">Política de Privacidade, Retenção Zero e Proteção na Foto do Setup<a class="headerlink" href="#politica-de-privacidade-retencao-zero-e-protecao-na-foto-do-setup" title="Permanent link">&para;</a></h1>
 <p><strong>Escopo:</strong> Frente 3 — Visão Computacional &amp; Análise Multimodal (Issue #5)<br />
 <strong>Requisitos relacionados:</strong> RF15, RF16, RNF02, RNF03, RNF09, RNF14 e <code>SPEC.md</code> (§9.2, §10, §13.4 e §14)<br />
-<strong>Status:</strong> Especificação técnica e operacional de <strong>funcionalidade planejada</strong> (controles obrigatórios antes de habilitar <code>POST /api/v1/setup/analyze</code>)</p>
+<strong>Status:</strong> Backend implementado (Issues #9 e #12); integração com o frontend pendente (ver <em>Estado atual</em>)</p>
 <blockquote>
-<p><strong>Estado atual:</strong> o painel <strong>Foto do posto de trabalho</strong> permite selecionar, mascarar e revisar a foto no navegador. O envio fica desabilitado por padrão e <code>POST /api/v1/setup/analyze</code> ainda retorna <code>501 Not Implemented</code>.</p>
+<p><strong>Estado atual:</strong> o painel <strong>Foto do posto de trabalho</strong> permite selecionar, mascarar e revisar a foto no navegador, com o envio desabilitado por padrão. No backend, <code>POST /api/v1/setup/analyze</code> executa o fluxo multiagente (Visão → RAG → Planejador → Crítico) com os controles de backend da seção 5: a imagem chega como <code>image_base64</code> no corpo JSON (lido em memória, sem arquivo temporário), o Agente de Visão confere o formato pelos <em>magic bytes</em> (JPEG, PNG ou WebP, até 5 MB), remove EXIF/XMP/IPTC antes do modelo multimodal e descarta o buffer em <code>try/finally</code>; as respostas usam <code>Cache-Control: no-store</code>.</p>
+<p><strong>Pendência de integração:</strong> o adaptador do frontend descrito abaixo envia <code>multipart/form-data</code> e espera <code>SetupAnalysis</code> diretamente, enquanto a API recebe JSON com <code>image_base64</code> e devolve <code>SetupAnalyzeResponse</code> (análise + plano + evidências). Alinhe o contrato antes de habilitar <code>VITE_SETUP_ANALYSIS_ENABLED</code>.</p>
 </blockquote>
 <p>O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa <code>multipart/form-data</code> com o campo <code>image</code> e o arquivo reencodificado <code>setup.jpg</code>. A interface lê <code>observations</code> e <code>limitations</code> de <code>SetupAnalysis</code> e aceita a lista opcional <code>adjustments</code> para o plano de ajustes.</p>
 <p>Habilite <code>VITE_SETUP_ANALYSIS_ENABLED=true</code> no build do frontend após confirmar o contrato com a API e verificar os critérios da seção 5.</p>
@@ -1499,17 +1500,17 @@
 </ul>
 <h3 id="backend-post-apiv1setupanalyze">Backend (<code>POST /api/v1/setup/analyze</code>)<a class="headerlink" href="#backend-post-apiv1setupanalyze" title="Permanent link">&para;</a></h3>
 <ul>
-<li>[ ] O endpoint lê o upload estritamente em memória, sem gravar arquivos em disco ou em diretórios temporários.</li>
-<li>[ ] O backend executa validação de formato/tamanho e remoção defensiva de metadados EXIF antes de chamar o modelo multimodal.</li>
-<li>[ ] O descarte das referências em memória ocorre em bloco <code>try/finally</code>, inclusive quando a inferência falha ou excede o timeout.</li>
-<li>[ ] As respostas incluem <code>Cache-Control: no-store</code> e, em produção, o endpoint exige HTTPS (RNF03).</li>
-<li>[ ] Os logs gerados durante requisições válidas e com erro não contêm bytes de imagem, base64, EXIF ou nome original do arquivo.</li>
+<li>[x] O endpoint lê o upload estritamente em memória, sem gravar arquivos em disco ou em diretórios temporários.</li>
+<li>[x] O backend executa validação de formato/tamanho e remoção defensiva de metadados EXIF antes de chamar o modelo multimodal.</li>
+<li>[x] O descarte das referências em memória ocorre em bloco <code>try/finally</code>, inclusive quando a inferência falha ou excede o timeout.</li>
+<li>[ ] As respostas incluem <code>Cache-Control: no-store</code> <em>(implementado)</em> e, em produção, o endpoint exige HTTPS (RNF03) <em>(depende da infraestrutura de deploy)</em>.</li>
+<li>[x] Os logs gerados durante requisições válidas e com erro não contêm bytes de imagem, base64, EXIF ou nome original do arquivo.</li>
 </ul>
 <h3 id="ia-mlops">IA / MLOps<a class="headerlink" href="#ia-mlops" title="Permanent link">&para;</a></h3>
 <ul>
 <li>[ ] A política de retenção e não uso para treino do provedor multimodal escolhido está documentada antes do uso em ambiente integrado.</li>
 <li>[ ] A ferramenta de observabilidade configurada não captura nem armazena anexos/payloads de imagem nos traces.</li>
-<li>[ ] Existe teste automatizado de privacidade para <code>/api/v1/setup/analyze</code> verificando que: (a) nenhum arquivo residual é criado em disco durante a execução, (b) metadados EXIF são descartados e (c) os logs capturados não contêm base64 nem dados pessoais da imagem.</li>
+<li>[x] Existe teste automatizado de privacidade para <code>/api/v1/setup/analyze</code> verificando que: (a) nenhum arquivo residual é criado em disco durante a execução, (b) metadados EXIF são descartados e (c) os logs capturados não contêm base64 nem dados pessoais da imagem.</li>
 </ul>
 <hr />
 <h2 id="6-pendencias-e-decisoes-em-aberto">6. Pendências e decisões em aberto<a class="headerlink" href="#6-pendencias-e-decisoes-em-aberto" title="Permanent link">&para;</a></h2>

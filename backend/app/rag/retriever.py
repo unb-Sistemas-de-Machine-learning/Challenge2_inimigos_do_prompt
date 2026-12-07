@@ -272,7 +272,29 @@ class HybridRetriever:
                 self._warn_hash_embedder_once()
             return self._embedder_cache[1], embedder_name, None
         try:
-            from knowledge_base.embed import get_embedder
+            try:
+                from knowledge_base.embed import get_embedder
+            except ModuleNotFoundError:
+                import sys
+
+                repo_root = str(Path(__file__).resolve().parents[3])
+                if repo_root not in sys.path:
+                    sys.path.insert(0, repo_root)
+                try:
+                    from knowledge_base.embed import get_embedder
+                except ModuleNotFoundError:
+                    from sentence_transformers import SentenceTransformer
+
+                    class _DirectSentenceTransformerEmbedder:
+                        def __init__(self, model_name: str) -> None:
+                            self.name = model_name
+                            self.model = SentenceTransformer(model_name)
+
+                        def encode(self, texts: list[str]) -> list[list[float]]:
+                            return self.model.encode(texts, normalize_embeddings=True).tolist()
+
+                    def get_embedder(name: str):  # type: ignore[misc]
+                        return _DirectSentenceTransformerEmbedder(name)
 
             embedder = get_embedder(embedder_name)
             self._embedder_cache = (embedder_name, embedder)

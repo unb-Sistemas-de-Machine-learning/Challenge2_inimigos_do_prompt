@@ -378,6 +378,20 @@ class VisionAgent:
             if image is not None:
                 llm_analysis = self._analyze_with_gemini(image)
                 if llm_analysis is not None:
+                    if not llm_analysis.observations and (
+                        resolved_cues or resolved_routine.equipment_type
+                    ):
+                        fallback_obs, fallback_limits = self._build_fallback_observations(
+                            resolved_routine,
+                            resolved_cues,
+                            has_image=True,
+                        )
+                        llm_analysis = llm_analysis.model_copy(
+                            update={
+                                "observations": fallback_obs,
+                                "limitations": llm_analysis.limitations or fallback_limits,
+                            }
+                        )
                     return llm_analysis, True
 
             observations, limitations = self._build_fallback_observations(

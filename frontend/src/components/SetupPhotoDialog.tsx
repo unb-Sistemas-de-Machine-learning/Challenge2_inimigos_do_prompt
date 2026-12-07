@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
 import { analyzeSetupPhoto } from '../services/api';
-import type { SetupAnalysis } from '../types/contracts';
+import type { SetupAnalyzeResponse } from '../types/contracts';
 import {
   MAX_SETUP_PHOTO_BYTES,
   SETUP_PHOTO_TYPES,
@@ -64,7 +64,7 @@ function SetupPhotoEditor() {
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<SetupAnalysis | null>(null);
+  const [result, setResult] = useState<SetupAnalyzeResponse | null>(null);
   const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
     canvasRef.current = canvas;
     if (!canvas || !bitmapRef.current) return;
@@ -113,7 +113,7 @@ function SetupPhotoEditor() {
     setError('');
     setResult(null);
     if (!SETUP_PHOTO_TYPES.includes(file.type) || file.size === 0 || file.size > MAX_SETUP_PHOTO_BYTES) {
-      setError('Escolha uma imagem JPG, PNG ou WebP de até 10 MB.');
+      setError('Escolha uma imagem JPG, PNG ou WebP de até 5 MB.');
       return;
     }
 
@@ -173,6 +173,10 @@ function SetupPhotoEditor() {
       const prepared = await encodeSetupPhoto(canvas);
       request.signal.throwIfAborted();
       clearPhoto();
+      if (prepared.size > MAX_SETUP_PHOTO_BYTES) {
+        setError('A foto preparada excedeu 5 MB. Selecione uma imagem menor.');
+        return;
+      }
       setResult(await analyzeSetupPhoto(prepared, request.signal));
     } catch {
       if (!request.signal.aborted) {
@@ -194,7 +198,7 @@ function SetupPhotoEditor() {
       </section>
       <label className="setup-photo-picker">
         <span>Selecionar foto</span>
-        <small>JPG, PNG ou WebP, até 10 MB</small>
+        <small>JPG, PNG ou WebP, até 5 MB</small>
         <input
           type="file"
           accept={SETUP_PHOTO_TYPES.join(',')}
@@ -299,13 +303,16 @@ function SetupPhotoEditor() {
   );
 }
 
-function SetupPhotoResult({ result }: { result: SetupAnalysis }) {
+const priorityLabels = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
+
+function SetupPhotoResult({ result }: { result: SetupAnalyzeResponse }) {
+  const { analysis, plan, safety } = result;
   return (
     <section className="setup-photo-result" aria-label="Resultado da análise" aria-live="polite">
       <h3>Observações da foto</h3>
-      {result.observations.length ? (
+      {analysis.observations.length ? (
         <ul>
-          {result.observations.map((item, index) => (
+          {analysis.observations.map((item, index) => (
             <li key={`${item.category}-${index}`}>
               <strong>{item.category.replaceAll('_', ' ')}</strong>
               <p>{item.description}</p>
@@ -317,16 +324,28 @@ function SetupPhotoResult({ result }: { result: SetupAnalysis }) {
           ))}
         </ul>
       ) : <p>A análise não retornou observações.</p>}
-      {!!result.adjustments?.length && (
+      {!safety.approved && <p role="status">{safety.reason}</p>}
+      {safety.approved && plan.actions.length > 0 && (
         <>
           <h3>Ajustes sugeridos</h3>
-          <ol>{result.adjustments.map((item, index) => <li key={index}>{item}</li>)}</ol>
+          <ol>
+            {plan.actions.map((item, index) => (
+              <li key={`${item.category}-${index}`}>
+                <strong>{item.action}</strong>
+                <p>{item.rationale}</p>
+                <small>
+                  Prioridade {priorityLabels[item.priority]}
+                  {item.requires_confirmation ? ' · Confirme no seu posto de trabalho' : ''}
+                </small>
+              </li>
+            ))}
+          </ol>
         </>
       )}
-      {result.limitations.length > 0 && (
+      {analysis.limitations.length > 0 && (
         <>
           <h3>Ressalvas da análise</h3>
-          <ul>{result.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>
+          <ul>{analysis.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>
         </>
       )}
     </section>

@@ -114,7 +114,20 @@ export interface SetupAnalysis {
   analysis_id: string;
   observations: SetupObservation[];
   limitations: string[];
-  adjustments?: string[];
+}
+
+export interface SetupPlanAction {
+  category: string;
+  priority: 'alta' | 'media' | 'baixa';
+  action: string;
+  rationale: string;
+  requires_confirmation: boolean;
+}
+
+export interface SetupAnalyzeResponse {
+  analysis: SetupAnalysis;
+  plan: { actions: SetupPlanAction[] };
+  safety: Pick<SafetyDecision, 'approved' | 'reason'>;
 }
 
 export interface ChatRequest {

@@ -2,15 +2,13 @@
 
 **Escopo:** Frente 3 — Visão Computacional & Análise Multimodal (Issue #5)  
 **Requisitos relacionados:** RF15, RF16, RNF02, RNF03, RNF09, RNF14 e `SPEC.md` (§9.2, §10, §13.4 e §14)  
-**Status:** Backend implementado (Issues #9 e #12); integração com o frontend pendente (ver *Estado atual*)
+**Status:** Frontend e backend integrados (issues #9, #12 e #15); envio desabilitado por padrão
 
-> **Estado atual:** o painel **Foto do posto de trabalho** permite selecionar, mascarar e revisar a foto no navegador, com o envio desabilitado por padrão. No backend, `POST /api/v1/setup/analyze` executa o fluxo multiagente (Visão → RAG → Planejador → Crítico) com os controles de backend da seção 5: a imagem chega como `image_base64` no corpo JSON (lido em memória, sem arquivo temporário), o Agente de Visão confere o formato pelos *magic bytes* (JPEG, PNG ou WebP, até 5 MB), remove EXIF/XMP/IPTC antes do modelo multimodal e descarta o buffer em `try/finally`; as respostas usam `Cache-Control: no-store`.
->
-> **Pendência de integração:** o adaptador do frontend descrito abaixo envia `multipart/form-data` e espera `SetupAnalysis` diretamente, enquanto a API recebe JSON com `image_base64` e devolve `SetupAnalyzeResponse` (análise + plano + evidências). Alinhe o contrato antes de habilitar `VITE_SETUP_ANALYSIS_ENABLED`.
+> **Estado atual:** em **Configurações → Foto do posto de trabalho**, o usuário seleciona, mascara e revisa a foto no navegador. Quando habilitado, `POST /api/v1/setup/analyze` executa o fluxo multiagente (Visão → RAG → Planejador → Crítico). A API valida e sanitiza a imagem em memória e devolve as observações, o plano e as ressalvas.
 
-O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa `multipart/form-data` com o campo `image` e o arquivo reencodificado `setup.jpg`. A interface lê `observations` e `limitations` de `SetupAnalysis` e aceita a lista opcional `adjustments` para o plano de ajustes.
+O editor aceita JPG, PNG e WebP de até 5 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Após confirmação, o navegador envia somente o JPEG tratado, em JSON com `image_base64` e `image_mime_type`. A resposta `SetupAnalyzeResponse` traz `analysis.observations`, `analysis.limitations` e `plan.actions`, além da decisão de segurança.
 
-Habilite `VITE_SETUP_ANALYSIS_ENABLED=true` no build do frontend após confirmar o contrato com a API e verificar os critérios da seção 5.
+Use `VITE_SETUP_ANALYSIS_ENABLED=true` no build para teste local com imagens sintéticas. Para habilitar em produção, valide também os controles de infraestrutura e do provedor da seção 5.
 
 ---
 
@@ -70,13 +68,13 @@ O botão de envio só deve ser habilitado após o fluxo local abaixo:
 2. **Remoção de metadados no cliente:** o navegador reencodifica os pixels do `<canvas>` em JPEG. Antes do envio, o editor remove também os blocos JPEG de EXIF, XMP, IPTC e comentários que o encoder possa ter acrescentado.
 3. **Etapa de mascaramento:** disponibilizar ao usuário a marcação de áreas sensíveis (rostos, monitores ligados, crachás, documentos e itens pessoais) aplicando tarja opaca sólida ou desfoque irreversível diretamente nos pixels do `<canvas>` antes da exportação (a estratégia exata — manual, automática para rostos ou híbrida — está registrada na seção 6).
 4. **Pré-visualização e confirmação explícita:** exibir a imagem final já mascarada com confirmação explícita do usuário de que ela está pronta para envio sob retenção zero.
-5. **Envio sanitizado e limpeza local:** enviar apenas o blob re-encodificado (com nome de arquivo genérico, ex. `setup.jpg`, sem o nome original do dispositivo), revogar imediatamente o `ObjectURL` (`URL.revokeObjectURL`) e limpar o `<canvas>` após o envio ou cancelamento.
+5. **Envio sanitizado e limpeza local:** enviar os bytes do JPEG reencodificado em base64, sem nome de arquivo, e liberar o bitmap e limpar o `<canvas>` no envio ou cancelamento.
 
 ---
 
 ## 4. Contrato de saída e observabilidade segura
 
-O resultado retornado pelo backend deve seguir estritamente o contrato `SetupAnalysis` definido em `SPEC.md` §9.2 (`analysis_id`, `observations` com `category`, `description`, `confidence` e `requires_confirmation`, além de `limitations`), sem incluir a imagem ou referências de arquivo na resposta.
+O resultado retornado pelo backend segue `SetupAnalyzeResponse`. O campo `analysis` contém o contrato `SetupAnalysis` definido em `SPEC.md` §9.2. A resposta inclui o plano, as evidências e a decisão de segurança, sem imagem ou referências de arquivo.
 
 | Permitido em logs e métricas técnicas (RNF14) | Proibido em logs, traces e telemetria (RNF09 / §13.4) |
 | :--- | :--- |
@@ -92,11 +90,11 @@ O resultado retornado pelo backend deve seguir estritamente o contrato `SetupAna
 A funcionalidade de análise da foto do setup só pode ser habilitada após todos os itens abaixo serem verificados:
 
 ### Frontend
-- [ ] A tela exibe as orientações de privacidade antes da seleção/captura da imagem.
-- [ ] A imagem selecionada não dispara requisição de rede automaticamente; o envio exige revisão da prévia mascarada e confirmação explícita do usuário.
-- [ ] O payload inspecionado na aba Network do navegador não contém metadados EXIF (GPS, modelo de câmera, data original) nem o nome original do arquivo do usuário.
-- [ ] O mascaramento altera os pixels da imagem exportada antes do envio (não é apenas uma camada visual CSS sobre a imagem original).
-- [ ] Nenhuma imagem (original ou mascarada) é gravada em `localStorage`, `IndexedDB` ou Cache Storage, e `ObjectURL` / buffers de `<canvas>` são liberados ao concluir ou cancelar.
+- [x] A tela exibe as orientações de privacidade antes da seleção/captura da imagem.
+- [x] A imagem selecionada fica no navegador; o envio exige revisão da prévia mascarada e confirmação explícita do usuário.
+- [x] O payload inspecionado não contém EXIF (GPS, modelo de câmera, data original) nem o nome original do arquivo.
+- [x] O mascaramento altera os pixels da imagem exportada antes do envio.
+- [x] A foto fica apenas em memória. O bitmap e o buffer do canvas são liberados ao concluir ou cancelar.
 
 ### Backend (`POST /api/v1/setup/analyze`)
 - [x] O endpoint lê o upload estritamente em memória, sem gravar arquivos em disco ou em diretórios temporários.

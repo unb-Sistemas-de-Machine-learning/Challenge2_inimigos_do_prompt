@@ -52,6 +52,7 @@ import {
   type WorkstationType,
 } from './ErgonomicsChatPanel.helpers';
 import { SessionDashboardPanel } from './SessionDashboardPanel';
+import { SetupPhotoDialog } from './SetupPhotoDialog';
 import {
   clearSessionHistory,
   cloneDeviationBreakdown,
@@ -1909,6 +1910,10 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                     },
                   )}
                 </div>
+              </section>
+
+              <section className="settings-section">
+                <SetupPhotoDialog />
               </section>
 
               <section className="settings-section">

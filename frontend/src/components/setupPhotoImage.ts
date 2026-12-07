@@ -1,5 +1,5 @@
 export const SETUP_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const MAX_SETUP_PHOTO_BYTES = 10 * 1024 * 1024;
+export const MAX_SETUP_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_SETUP_PHOTO_EDGE = 1600;
 
 export type PhotoPoint = { x: number; y: number };

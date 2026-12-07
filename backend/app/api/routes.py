@@ -29,7 +29,7 @@ from app.schemas.contracts import (
 
 router = APIRouter(prefix="/api/v1", tags=["ergoai"])
 
-_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
+SETUP_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
 
 _CONDITIONS_PATTERN = (
     r"(hernia|tendinite|tenossinovite|bursite|escoliose|lordose|cifose|artrose|artrite|"
@@ -254,7 +254,7 @@ def analyze_setup(
     A imagem chega em base64 no corpo JSON (lido inteiro em memória, sem arquivo temporário),
     é sanitizada pelo Agente de Visão e descartada; respostas e erros não são cacheados.
     """
-    response.headers.update(_NO_STORE_HEADERS)
+    response.headers.update(SETUP_NO_STORE_HEADERS)
     orchestrator = _resolve_orchestrator(request)
     try:
         return orchestrator.analyze_setup_and_plan(payload)
@@ -262,13 +262,13 @@ def analyze_setup(
         raise HTTPException(
             status_code=exc.status_code,
             detail=str(exc),
-            headers=_NO_STORE_HEADERS,
+            headers=SETUP_NO_STORE_HEADERS,
         ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
-            headers=_NO_STORE_HEADERS,
+            headers=SETUP_NO_STORE_HEADERS,
         ) from exc
 
 

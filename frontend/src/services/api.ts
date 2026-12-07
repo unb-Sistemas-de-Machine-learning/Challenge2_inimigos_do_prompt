@@ -5,6 +5,7 @@ import type {
   PostureEvent,
   RecommendationResponse,
   SetupAnalysis,
+  SetupAnalyzeResponse,
 } from '../types/contracts';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
@@ -101,19 +102,43 @@ function isSetupAnalysis(value: unknown): value is SetupAnalysis {
       && Number.isFinite(item.confidence) && item.confidence >= 0 && item.confidence <= 1
       && typeof item.requires_confirmation === 'boolean')
     && Array.isArray(result.limitations)
-    && result.limitations.every((item) => typeof item === 'string')
-    && (result.adjustments === undefined || (Array.isArray(result.adjustments)
-      && result.adjustments.every((item) => typeof item === 'string')));
+    && result.limitations.every((item) => typeof item === 'string');
 }
 
-export async function analyzeSetupPhoto(photo: Blob, signal: AbortSignal): Promise<SetupAnalysis> {
-  const body = new FormData();
-  body.append('image', photo, 'setup.jpg');
+function isSetupAnalyzeResponse(value: unknown): value is SetupAnalyzeResponse {
+  if (!value || typeof value !== 'object') return false;
+  const result = value as Partial<SetupAnalyzeResponse>;
+  return isSetupAnalysis(result.analysis)
+    && typeof result.safety?.approved === 'boolean'
+    && typeof result.safety.reason === 'string'
+    && Array.isArray(result.plan?.actions)
+    && result.plan.actions.every((item) => item && typeof item.category === 'string'
+      && ['alta', 'media', 'baixa'].includes(item.priority)
+      && typeof item.action === 'string'
+      && typeof item.rationale === 'string'
+      && typeof item.requires_confirmation === 'boolean');
+}
+
+export async function analyzeSetupPhoto(photo: Blob, signal: AbortSignal): Promise<SetupAnalyzeResponse> {
+  signal.throwIfAborted();
+  const bytes = new Uint8Array(await photo.arrayBuffer());
+  signal.throwIfAborted();
+  // Mantém o número de argumentos de fromCharCode abaixo do limite dos navegadores.
+  const parts: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 32_768) {
+    parts.push(String.fromCharCode(...bytes.subarray(offset, offset + 32_768)));
+  }
   const result = await fetchJsonWithTimeout<unknown>(
     `${API_BASE_URL}/api/v1/setup/analyze`,
-    { method: 'POST', body, signal, cache: 'no-store' },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: JSON.stringify({ image_base64: btoa(parts.join('')), image_mime_type: 'image/jpeg' }),
+      signal,
+      cache: 'no-store',
+    },
     30_000,
   );
-  if (!isSetupAnalysis(result)) throw new Error('Resposta de análise inválida.');
+  if (!isSetupAnalyzeResponse(result)) throw new Error('Resposta de análise inválida.');
   return result;
 }

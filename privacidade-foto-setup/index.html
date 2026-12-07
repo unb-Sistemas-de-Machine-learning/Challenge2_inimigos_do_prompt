@@ -1385,13 +1385,12 @@
 <h1 id="politica-de-privacidade-retencao-zero-e-protecao-na-foto-do-setup">Política de Privacidade, Retenção Zero e Proteção na Foto do Setup<a class="headerlink" href="#politica-de-privacidade-retencao-zero-e-protecao-na-foto-do-setup" title="Permanent link">&para;</a></h1>
 <p><strong>Escopo:</strong> Frente 3 — Visão Computacional &amp; Análise Multimodal (Issue #5)<br />
 <strong>Requisitos relacionados:</strong> RF15, RF16, RNF02, RNF03, RNF09, RNF14 e <code>SPEC.md</code> (§9.2, §10, §13.4 e §14)<br />
-<strong>Status:</strong> Backend implementado (Issues #9 e #12); integração com o frontend pendente (ver <em>Estado atual</em>)</p>
+<strong>Status:</strong> Frontend e backend integrados (issues #9, #12 e #15); envio desabilitado por padrão</p>
 <blockquote>
-<p><strong>Estado atual:</strong> o painel <strong>Foto do posto de trabalho</strong> permite selecionar, mascarar e revisar a foto no navegador, com o envio desabilitado por padrão. No backend, <code>POST /api/v1/setup/analyze</code> executa o fluxo multiagente (Visão → RAG → Planejador → Crítico) com os controles de backend da seção 5: a imagem chega como <code>image_base64</code> no corpo JSON (lido em memória, sem arquivo temporário), o Agente de Visão confere o formato pelos <em>magic bytes</em> (JPEG, PNG ou WebP, até 5 MB), remove EXIF/XMP/IPTC antes do modelo multimodal e descarta o buffer em <code>try/finally</code>; as respostas usam <code>Cache-Control: no-store</code>.</p>
-<p><strong>Pendência de integração:</strong> o adaptador do frontend descrito abaixo envia <code>multipart/form-data</code> e espera <code>SetupAnalysis</code> diretamente, enquanto a API recebe JSON com <code>image_base64</code> e devolve <code>SetupAnalyzeResponse</code> (análise + plano + evidências). Alinhe o contrato antes de habilitar <code>VITE_SETUP_ANALYSIS_ENABLED</code>.</p>
+<p><strong>Estado atual:</strong> em <strong>Configurações → Foto do posto de trabalho</strong>, o usuário seleciona, mascara e revisa a foto no navegador. Quando habilitado, <code>POST /api/v1/setup/analyze</code> executa o fluxo multiagente (Visão → RAG → Planejador → Crítico). A API valida e sanitiza a imagem em memória e devolve as observações, o plano e as ressalvas.</p>
 </blockquote>
-<p>O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa <code>multipart/form-data</code> com o campo <code>image</code> e o arquivo reencodificado <code>setup.jpg</code>. A interface lê <code>observations</code> e <code>limitations</code> de <code>SetupAnalysis</code> e aceita a lista opcional <code>adjustments</code> para o plano de ajustes.</p>
-<p>Habilite <code>VITE_SETUP_ANALYSIS_ENABLED=true</code> no build do frontend após confirmar o contrato com a API e verificar os critérios da seção 5.</p>
+<p>O editor aceita JPG, PNG e WebP de até 5 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Após confirmação, o navegador envia somente o JPEG tratado, em JSON com <code>image_base64</code> e <code>image_mime_type</code>. A resposta <code>SetupAnalyzeResponse</code> traz <code>analysis.observations</code>, <code>analysis.limitations</code> e <code>plan.actions</code>, além da decisão de segurança.</p>
+<p>Use <code>VITE_SETUP_ANALYSIS_ENABLED=true</code> no build para teste local com imagens sintéticas. Para habilitar em produção, valide também os controles de infraestrutura e do provedor da seção 5.</p>
 <hr />
 <h2 id="1-escopo-requisitos-e-limites">1. Escopo, requisitos e limites<a class="headerlink" href="#1-escopo-requisitos-e-limites" title="Permanent link">&para;</a></h2>
 <p>Este documento define as regras de privacidade para o fluxo opcional de análise ergonômica por imagem do ambiente de trabalho (<code>POST /api/v1/setup/analyze</code>, descrito em <code>SPEC.md</code> §10 e <a href="../especificacao-requisitos/">Especificação de Requisitos</a>).</p>
@@ -1456,11 +1455,11 @@
 <li><strong>Remoção de metadados no cliente:</strong> o navegador reencodifica os pixels do <code>&lt;canvas&gt;</code> em JPEG. Antes do envio, o editor remove também os blocos JPEG de EXIF, XMP, IPTC e comentários que o encoder possa ter acrescentado.</li>
 <li><strong>Etapa de mascaramento:</strong> disponibilizar ao usuário a marcação de áreas sensíveis (rostos, monitores ligados, crachás, documentos e itens pessoais) aplicando tarja opaca sólida ou desfoque irreversível diretamente nos pixels do <code>&lt;canvas&gt;</code> antes da exportação (a estratégia exata — manual, automática para rostos ou híbrida — está registrada na seção 6).</li>
 <li><strong>Pré-visualização e confirmação explícita:</strong> exibir a imagem final já mascarada com confirmação explícita do usuário de que ela está pronta para envio sob retenção zero.</li>
-<li><strong>Envio sanitizado e limpeza local:</strong> enviar apenas o blob re-encodificado (com nome de arquivo genérico, ex. <code>setup.jpg</code>, sem o nome original do dispositivo), revogar imediatamente o <code>ObjectURL</code> (<code>URL.revokeObjectURL</code>) e limpar o <code>&lt;canvas&gt;</code> após o envio ou cancelamento.</li>
+<li><strong>Envio sanitizado e limpeza local:</strong> enviar os bytes do JPEG reencodificado em base64, sem nome de arquivo, e liberar o bitmap e limpar o <code>&lt;canvas&gt;</code> no envio ou cancelamento.</li>
 </ol>
 <hr />
 <h2 id="4-contrato-de-saida-e-observabilidade-segura">4. Contrato de saída e observabilidade segura<a class="headerlink" href="#4-contrato-de-saida-e-observabilidade-segura" title="Permanent link">&para;</a></h2>
-<p>O resultado retornado pelo backend deve seguir estritamente o contrato <code>SetupAnalysis</code> definido em <code>SPEC.md</code> §9.2 (<code>analysis_id</code>, <code>observations</code> com <code>category</code>, <code>description</code>, <code>confidence</code> e <code>requires_confirmation</code>, além de <code>limitations</code>), sem incluir a imagem ou referências de arquivo na resposta.</p>
+<p>O resultado retornado pelo backend segue <code>SetupAnalyzeResponse</code>. O campo <code>analysis</code> contém o contrato <code>SetupAnalysis</code> definido em <code>SPEC.md</code> §9.2. A resposta inclui o plano, as evidências e a decisão de segurança, sem imagem ou referências de arquivo.</p>
 <table>
 <thead>
 <tr>
@@ -1492,11 +1491,11 @@
 <p>A funcionalidade de análise da foto do setup só pode ser habilitada após todos os itens abaixo serem verificados:</p>
 <h3 id="frontend">Frontend<a class="headerlink" href="#frontend" title="Permanent link">&para;</a></h3>
 <ul>
-<li>[ ] A tela exibe as orientações de privacidade antes da seleção/captura da imagem.</li>
-<li>[ ] A imagem selecionada não dispara requisição de rede automaticamente; o envio exige revisão da prévia mascarada e confirmação explícita do usuário.</li>
-<li>[ ] O payload inspecionado na aba Network do navegador não contém metadados EXIF (GPS, modelo de câmera, data original) nem o nome original do arquivo do usuário.</li>
-<li>[ ] O mascaramento altera os pixels da imagem exportada antes do envio (não é apenas uma camada visual CSS sobre a imagem original).</li>
-<li>[ ] Nenhuma imagem (original ou mascarada) é gravada em <code>localStorage</code>, <code>IndexedDB</code> ou Cache Storage, e <code>ObjectURL</code> / buffers de <code>&lt;canvas&gt;</code> são liberados ao concluir ou cancelar.</li>
+<li>[x] A tela exibe as orientações de privacidade antes da seleção/captura da imagem.</li>
+<li>[x] A imagem selecionada fica no navegador; o envio exige revisão da prévia mascarada e confirmação explícita do usuário.</li>
+<li>[x] O payload inspecionado não contém EXIF (GPS, modelo de câmera, data original) nem o nome original do arquivo.</li>
+<li>[x] O mascaramento altera os pixels da imagem exportada antes do envio.</li>
+<li>[x] A foto fica apenas em memória. O bitmap e o buffer do canvas são liberados ao concluir ou cancelar.</li>
 </ul>
 <h3 id="backend-post-apiv1setupanalyze">Backend (<code>POST /api/v1/setup/analyze</code>)<a class="headerlink" href="#backend-post-apiv1setupanalyze" title="Permanent link">&para;</a></h3>
 <ul>

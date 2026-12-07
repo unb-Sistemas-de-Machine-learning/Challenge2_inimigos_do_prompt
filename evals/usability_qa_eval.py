@@ -58,7 +58,7 @@ def _check_posture_scenarios() -> dict[str, dict[str, Any]]:
         },
         "desvio_persistente": {
             "passed": desvio_ok,
-            "detail": f"{sum('FORWARD_HEAD' in r.get('predicted_alerts', []) for r in fh_cases)}/{len(fh_cases)} cenários de anteriorização detectados.",
+            "detail": f"{sum('FORWARD_HEAD' in r.get('alerts_triggered', []) for r in fh_cases)}/{len(fh_cases)} cenários de anteriorização detectados.",
         },
         "mudanca_momentanea": {
             "passed": momentaneo_ok,

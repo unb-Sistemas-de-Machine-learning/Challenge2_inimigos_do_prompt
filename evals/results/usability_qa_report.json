@@ -38,7 +38,7 @@
         "RN03"
       ],
       "passed": true,
-      "detail": "0/3 cenários de anteriorização detectados."
+      "detail": "3/3 cenários de anteriorização detectados."
     },
     {
       "id": "mudanca_momentanea",

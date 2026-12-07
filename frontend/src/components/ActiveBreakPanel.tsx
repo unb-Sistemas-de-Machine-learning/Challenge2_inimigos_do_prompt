@@ -30,9 +30,11 @@ interface ActiveBreakPanelProps {
   breakIntervalMinutes: number;
   completedBreaksCount: number;
   autoStart?: boolean;
+  variant?: 'page' | 'sidebar';
   onChangeBreakInterval: (minutes: number) => void;
   onComplete: (durationMinutes: BreakDurationMinutes, elapsedSeconds: number) => void;
   onBackToMonitor: () => void;
+  onStartGuidedBreak?: (durationMinutes: BreakDurationMinutes) => void;
 }
 
 export function ActiveBreakPanel({
@@ -41,9 +43,11 @@ export function ActiveBreakPanel({
   breakIntervalMinutes,
   completedBreaksCount,
   autoStart = false,
+  variant = 'page',
   onChangeBreakInterval,
   onComplete,
   onBackToMonitor,
+  onStartGuidedBreak,
 }: ActiveBreakPanelProps) {
   const [selectedMinutes, setSelectedMinutes] = useState<BreakDurationMinutes>(
     DEFAULT_BREAK_DURATION_MINUTES,
@@ -85,31 +89,53 @@ export function ActiveBreakPanel({
   const hasStarted = remainingSeconds < totalSeconds || running;
 
   return (
-    <section className="active-break-page" aria-labelledby="active-break-title">
-      <div className="active-break-page-header">
-        <div className="active-break-page-title-block">
-          <span className="active-break-badge">Pausa Ativa Guiada · RF21</span>
-          <h2 id="active-break-title">{breakCard.titulo}</h2>
-          <p className="active-break-lead">{breakCard.orientacaoCurta}</p>
-        </div>
+    <section
+      className={`active-break-page ${variant === 'sidebar' ? 'active-break-sidebar' : ''}`}
+      aria-labelledby="active-break-title"
+    >
+      {variant !== 'sidebar' ? (
+        <div className="active-break-page-header">
+          <div className="active-break-page-title-block">
+            <span className="active-break-badge">Pausa Ativa Guiada · RF21</span>
+            <h2 id="active-break-title">{breakCard.titulo}</h2>
+            <p className="active-break-lead">{breakCard.orientacaoCurta}</p>
+          </div>
 
+          <div className="active-break-stats-row">
+            <div className="active-break-stat-chip">
+              <span>Tempo sentado</span>
+              <strong>{formatMinutesLabel(activeSeatedSeconds)}</strong>
+            </div>
+            <div className="active-break-stat-chip">
+              <span>Próxima pausa</span>
+              <strong>
+                {secondsUntilNextBreak === 0 ? 'Agora' : formatMinutesLabel(secondsUntilNextBreak)}
+              </strong>
+            </div>
+            <div className="active-break-stat-chip">
+              <span>Pausas hoje</span>
+              <strong>{completedBreaksCount}</strong>
+            </div>
+          </div>
+        </div>
+      ) : (
         <div className="active-break-stats-row">
           <div className="active-break-stat-chip">
-            <span>Tempo sentado</span>
+            <span>Sentado</span>
             <strong>{formatMinutesLabel(activeSeatedSeconds)}</strong>
           </div>
           <div className="active-break-stat-chip">
-            <span>Próxima pausa</span>
+            <span>Próx. pausa</span>
             <strong>
               {secondsUntilNextBreak === 0 ? 'Agora' : formatMinutesLabel(secondsUntilNextBreak)}
             </strong>
           </div>
           <div className="active-break-stat-chip">
-            <span>Pausas hoje</span>
+            <span>Hoje</span>
             <strong>{completedBreaksCount}</strong>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="active-break-settings-bar">
         <div className="active-break-duration-row">
@@ -166,89 +192,137 @@ export function ActiveBreakPanel({
           />
         </div>
         <div className="active-break-timer-controls">
-          <button
-            type="button"
-            className="btn-ink btn-primary"
-            onClick={() => setRunning((r) => !r)}
-            disabled={remainingSeconds === 0}
-          >
-            {running
-              ? 'Pausar Cronômetro'
-              : hasStarted
-                ? 'Retomar Cronômetro'
-                : 'Iniciar Pausa'}
-          </button>
-          <button
-            type="button"
-            className="btn-ink btn-white"
-            onClick={() => {
-              chimePlayedRef.current = false;
-              setRemainingSeconds(selectedMinutes * 60);
-              setRunning(false);
-            }}
-          >
-            Reiniciar
-          </button>
-          <button
-            type="button"
-            className="btn-ink btn-coral"
-            onClick={() => onComplete(selectedMinutes, elapsedSeconds)}
-          >
-            {remainingSeconds === 0 ? '✓ Concluir e Voltar' : 'Concluir Pausa'}
-          </button>
-          <button
-            type="button"
-            className="btn-ink btn-white"
-            onClick={onBackToMonitor}
-          >
-            Voltar ao Monitor
-          </button>
+          {variant === 'sidebar' && onStartGuidedBreak ? (
+            <>
+              <button
+                type="button"
+                className="btn-ink btn-primary active-break-cta-full"
+                onClick={() => onStartGuidedBreak(selectedMinutes)}
+              >
+                Iniciar Pausa ({selectedMinutes} min)
+              </button>
+              <div className="active-break-secondary-row">
+                <button
+                  type="button"
+                  className="btn-ink btn-white"
+                  onClick={() => {
+                    chimePlayedRef.current = false;
+                    setRemainingSeconds(selectedMinutes * 60);
+                    setRunning(false);
+                  }}
+                >
+                  Reiniciar
+                </button>
+                <button
+                  type="button"
+                  className="btn-ink btn-coral"
+                  onClick={() => onComplete(selectedMinutes, elapsedSeconds)}
+                >
+                  Concluir
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn-ink btn-primary"
+                onClick={() => setRunning((r) => !r)}
+                disabled={remainingSeconds === 0}
+              >
+                {running
+                  ? 'Pausar Cronômetro'
+                  : hasStarted
+                    ? 'Retomar Cronômetro'
+                    : 'Iniciar Pausa'}
+              </button>
+              <button
+                type="button"
+                className="btn-ink btn-white"
+                onClick={() => {
+                  chimePlayedRef.current = false;
+                  setRemainingSeconds(selectedMinutes * 60);
+                  setRunning(false);
+                }}
+              >
+                Reiniciar
+              </button>
+              <button
+                type="button"
+                className="btn-ink btn-coral"
+                onClick={() => onComplete(selectedMinutes, elapsedSeconds)}
+              >
+                {remainingSeconds === 0 ? '✓ Concluir e Voltar' : 'Concluir Pausa'}
+              </button>
+              <button
+                type="button"
+                className="btn-ink btn-white"
+                onClick={onBackToMonitor}
+              >
+                Voltar ao Monitor
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="active-break-steps">
-        {ACTIVE_BREAK_STEPS.map((step, idx) => {
-          const state =
-            idx < activeStepIndex || remainingSeconds === 0
-              ? 'done'
-              : idx === activeStepIndex
-                ? 'current'
-                : 'pending';
-          const stepImg = ACTIVE_BREAK_STEP_IMAGES[step.id];
-          return (
-            <div key={step.id} className={`active-break-step step-${state}`}>
-              <div className="active-break-step-media">
-                {stepImg ? (
-                  <img
-                    src={stepImg}
-                    alt={step.title}
-                    className="active-break-step-img"
-                  />
-                ) : (
-                  <span className="active-break-step-icon" aria-hidden="true">
-                    {step.icon}
-                  </span>
-                )}
-                {state === 'done' && (
-                  <span className="active-break-step-done-badge" aria-label="Concluído">
-                    ✓
-                  </span>
-                )}
-              </div>
-              <div>
-                <strong>{step.title}</strong>
-                <p>{step.instruction}</p>
-              </div>
+      {variant === 'sidebar' ? (
+        <div className="active-break-sidebar-goals" aria-label="Metas da pausa na câmera">
+          <span className="active-break-label">Metas validadas na câmera</span>
+          <div className="active-break-goals-grid">
+            <span>1. Levantar</span>
+            <span>2. Alongar</span>
+            <span>3. Hidratar</span>
+            <span>4. Alinhar</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="active-break-steps">
+            {ACTIVE_BREAK_STEPS.map((step, idx) => {
+              const state =
+                idx < activeStepIndex || remainingSeconds === 0
+                  ? 'done'
+                  : idx === activeStepIndex
+                    ? 'current'
+                    : 'pending';
+              const stepImg = ACTIVE_BREAK_STEP_IMAGES[step.id];
+              return (
+                <div key={step.id} className={`active-break-step step-${state}`}>
+                  <div className="active-break-step-media">
+                    {stepImg ? (
+                      <img
+                        src={stepImg}
+                        alt={step.title}
+                        className="active-break-step-img"
+                      />
+                    ) : (
+                      <span className="active-break-step-icon" aria-hidden="true">
+                        {step.icon}
+                      </span>
+                    )}
+                    {state === 'done' && (
+                      <span className="active-break-step-done-badge" aria-label="Concluído">
+                        ✓
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <strong>{step.title}</strong>
+                    <p>{step.instruction}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {breakCard.trechoEvidencia && (
+            <div className="active-break-evidence">
+              <strong>Base educativa ({breakCard.fonte})</strong>
+              <p>&ldquo;{breakCard.trechoEvidencia}&rdquo;</p>
             </div>
-          );
-        })}
-      </div>
-
-      {breakCard.trechoEvidencia && (
-        <div className="active-break-evidence">
-          <strong>Base educativa ({breakCard.fonte})</strong>
-          <p>&ldquo;{breakCard.trechoEvidencia}&rdquo;</p>
-        </div>
+          )}
+        </>
       )}
     </section>
   );

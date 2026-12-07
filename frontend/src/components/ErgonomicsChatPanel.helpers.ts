@@ -7,6 +7,10 @@ export interface RoutineContext {
   workstation: WorkstationType;
   breakFrequency: string;
   notes: string;
+  workArea?: string;
+  dualMonitor?: 'sim' | 'nao';
+  chairType?: string;
+  waterHabit?: string;
 }
 
 export const DEFAULT_ROUTINE_CONTEXT: RoutineContext = {
@@ -14,7 +18,59 @@ export const DEFAULT_ROUTINE_CONTEXT: RoutineContext = {
   workstation: 'notebook',
   breakFrequency: 'a cada 60 min',
   notes: '',
+  workArea: 'Programação / TI',
+  dualMonitor: 'nao',
+  chairType: 'Ergonômica com ajustes',
+  waterHabit: 'Às vezes, quando lembro',
 };
+
+export const ROUTINE_STORAGE_KEY = 'ergoai_routine_context_v1';
+
+export function loadRoutineContext(): {
+  context: RoutineContext;
+  configured: boolean;
+} {
+  try {
+    const raw = localStorage.getItem(ROUTINE_STORAGE_KEY);
+    if (!raw) {
+      return { context: DEFAULT_ROUTINE_CONTEXT, configured: false };
+    }
+    const parsed = JSON.parse(raw) as Partial<RoutineContext>;
+    return {
+      context: {
+        hoursPerDay: typeof parsed.hoursPerDay === 'number' ? parsed.hoursPerDay : 8,
+        workstation:
+          parsed.workstation === 'monitor_externo' || parsed.workstation === 'misto'
+            ? parsed.workstation
+            : 'notebook',
+        breakFrequency:
+          typeof parsed.breakFrequency === 'string'
+            ? parsed.breakFrequency
+            : 'a cada 60 min',
+        notes: typeof parsed.notes === 'string' ? parsed.notes : '',
+        workArea: typeof parsed.workArea === 'string' ? parsed.workArea : 'Programação / TI',
+        dualMonitor: parsed.dualMonitor === 'sim' ? 'sim' : 'nao',
+        chairType:
+          typeof parsed.chairType === 'string' ? parsed.chairType : 'Ergonômica com ajustes',
+        waterHabit:
+          typeof parsed.waterHabit === 'string'
+            ? parsed.waterHabit
+            : 'Às vezes, quando lembro',
+      },
+      configured: true,
+    };
+  } catch {
+    return { context: DEFAULT_ROUTINE_CONTEXT, configured: false };
+  }
+}
+
+export function saveRoutineContext(context: RoutineContext): void {
+  try {
+    localStorage.setItem(ROUTINE_STORAGE_KEY, JSON.stringify(context));
+  } catch {
+    // Ignora indisponibilidade de storage
+  }
+}
 
 export const SUGGESTED_QUESTIONS: string[] = [
   'Qual a altura e distância ideais do monitor segundo a NR-17?',
@@ -31,6 +87,31 @@ const WORKSTATION_LABELS: Record<WorkstationType, string> = {
   misto: 'notebook + monitor externo',
 };
 
+export function buildRoutineContextSummary(routine: RoutineContext): string {
+  const parts = [
+    `trabalho ~${routine.hoursPerDay}h/dia`,
+    `estação: ${WORKSTATION_LABELS[routine.workstation]}`,
+    `pausas: ${routine.breakFrequency.trim() || 'raras'}`,
+  ];
+  if (routine.workArea?.trim()) {
+    parts.push(`atuação: ${routine.workArea.trim()}`);
+  }
+  if (routine.dualMonitor) {
+    parts.push(`duas telas: ${routine.dualMonitor === 'sim' ? 'sim' : 'não'}`);
+  }
+  if (routine.chairType?.trim()) {
+    parts.push(`cadeira: ${routine.chairType.trim()}`);
+  }
+  if (routine.waterHabit?.trim()) {
+    parts.push(`água: ${routine.waterHabit.trim()}`);
+  }
+  const cleanNotes = routine.notes.trim();
+  if (cleanNotes) {
+    parts.push(`dores/observações: ${cleanNotes}`);
+  }
+  return parts.join(' | ');
+}
+
 export function composeChatQuestion(
   question: string,
   routine: RoutineContext,
@@ -43,17 +124,7 @@ export function composeChatQuestion(
     return cleanQuestion.slice(0, MAX_CHAT_QUESTION_CHARS);
   }
 
-  const parts = [
-    `trabalho ~${routine.hoursPerDay}h/dia`,
-    `estação: ${WORKSTATION_LABELS[routine.workstation]}`,
-    `pausas: ${routine.breakFrequency.trim() || 'raras'}`,
-  ];
-  const cleanNotes = routine.notes.trim();
-  if (cleanNotes) {
-    parts.push(`observações: ${cleanNotes}`);
-  }
-
-  const composed = `${cleanQuestion}\n\n[Contexto da rotina: ${parts.join(' | ')}]`;
+  const composed = `${cleanQuestion}\n\n[Contexto da rotina: ${buildRoutineContextSummary(routine)}]`;
   return composed.slice(0, MAX_CHAT_QUESTION_CHARS);
 }
 

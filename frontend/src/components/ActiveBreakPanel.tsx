@@ -30,6 +30,7 @@ interface ActiveBreakPanelProps {
   breakIntervalMinutes: number;
   completedBreaksCount: number;
   autoStart?: boolean;
+  variant?: 'page' | 'sidebar';
   onChangeBreakInterval: (minutes: number) => void;
   onComplete: (durationMinutes: BreakDurationMinutes, elapsedSeconds: number) => void;
   onBackToMonitor: () => void;
@@ -41,6 +42,7 @@ export function ActiveBreakPanel({
   breakIntervalMinutes,
   completedBreaksCount,
   autoStart = false,
+  variant = 'page',
   onChangeBreakInterval,
   onComplete,
   onBackToMonitor,
@@ -85,12 +87,17 @@ export function ActiveBreakPanel({
   const hasStarted = remainingSeconds < totalSeconds || running;
 
   return (
-    <section className="active-break-page" aria-labelledby="active-break-title">
+    <section
+      className={`active-break-page ${variant === 'sidebar' ? 'active-break-sidebar' : ''}`}
+      aria-labelledby="active-break-title"
+    >
       <div className="active-break-page-header">
         <div className="active-break-page-title-block">
           <span className="active-break-badge">Pausa Ativa Guiada · RF21</span>
           <h2 id="active-break-title">{breakCard.titulo}</h2>
-          <p className="active-break-lead">{breakCard.orientacaoCurta}</p>
+          {variant !== 'sidebar' && (
+            <p className="active-break-lead">{breakCard.orientacaoCurta}</p>
+          )}
         </div>
 
         <div className="active-break-stats-row">
@@ -201,7 +208,7 @@ export function ActiveBreakPanel({
             className="btn-ink btn-white"
             onClick={onBackToMonitor}
           >
-            Voltar ao Monitor
+            {variant === 'sidebar' ? 'Fechar Painel' : 'Voltar ao Monitor'}
           </button>
         </div>
       </div>

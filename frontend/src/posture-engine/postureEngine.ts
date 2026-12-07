@@ -435,6 +435,9 @@ export class PostureComparator {
   private emaAlpha: number;
   private persistenceMs: number;
   private recoveryMs: number;
+  private alertCooldownMs: number;
+  private singleActiveAlert: boolean;
+  private lastAlertEndedAtMs: number | null = null;
   private toleranceFactor: number;
   private prolongedAbsenceMs: number;
   private profileId: CalibrationProfileId;
@@ -448,6 +451,8 @@ export class PostureComparator {
     emaAlpha?: number;
     persistenceMs?: number;
     recoveryMs?: number;
+    alertCooldownMs?: number;
+    singleActiveAlert?: boolean;
     toleranceFactor?: number;
     prolongedAbsenceMs?: number;
     profileId?: CalibrationProfileId;
@@ -455,6 +460,8 @@ export class PostureComparator {
     this.emaAlpha = options?.emaAlpha ?? 0.28;
     this.persistenceMs = options?.persistenceMs ?? 4000;
     this.recoveryMs = options?.recoveryMs ?? 1200;
+    this.alertCooldownMs = options?.alertCooldownMs ?? 0;
+    this.singleActiveAlert = options?.singleActiveAlert ?? this.alertCooldownMs > 0;
     this.toleranceFactor = options?.toleranceFactor ?? 1.0;
     this.prolongedAbsenceMs = options?.prolongedAbsenceMs ?? DEFAULT_PROLONGED_ABSENCE_MS;
     this.profileId = options?.profileId ?? 'notebook';
@@ -493,6 +500,28 @@ export class PostureComparator {
 
   setToleranceFactor(factor: number): void {
     this.toleranceFactor = Math.max(0.75, Math.min(1.6, Number(factor.toFixed(2))));
+  }
+
+  setPersistenceMs(ms: number): void {
+    this.persistenceMs = Math.max(1500, Math.min(15000, ms));
+  }
+
+  setRecoveryMs(ms: number): void {
+    this.recoveryMs = Math.max(1000, Math.min(15000, ms));
+  }
+
+  clearActiveAlerts(nowMs = performance.now()): void {
+    let hadActive = false;
+    for (const state of Object.values(this.deviationStates)) {
+      if (state.activeAlert) hadActive = true;
+      state.activeAlert = false;
+      state.aboveSinceMs = null;
+      state.belowSinceMs = null;
+      state.elapsedAboveMs = 0;
+    }
+    if (hadActive) {
+      this.lastAlertEndedAtMs = nowMs;
+    }
   }
 
   applyFeedback(classification: 'falso_alerta' | 'util'): number {
@@ -655,6 +684,14 @@ export class PostureComparator {
       CALIBRATION_PROFILES.notebook.thresholdMultipliers;
 
     const activeAlerts: DeviationType[] = [];
+    let anyActiveAlert = (Object.keys(this.deviationStates) as DeviationType[]).some(
+      (k) => this.deviationStates[k].activeAlert,
+    );
+    const inCooldown =
+      this.alertCooldownMs > 0 &&
+      this.lastAlertEndedAtMs !== null &&
+      nowMs - this.lastAlertEndedAtMs < this.alertCooldownMs;
+
     for (const type of Object.keys(BASE_THRESHOLDS) as DeviationType[]) {
       const cfg = BASE_THRESHOLDS[type];
       const value = measuredValues[type];
@@ -666,12 +703,24 @@ export class PostureComparator {
       state.lastValue = value;
 
       if (!state.activeAlert) {
-        if (value >= thresholdOn) {
+        if ((this.singleActiveAlert && anyActiveAlert) || inCooldown) {
+          state.aboveSinceMs = null;
+          state.elapsedAboveMs = 0;
+        } else if (value >= thresholdOn) {
           if (state.aboveSinceMs === null) state.aboveSinceMs = nowMs;
           state.elapsedAboveMs = nowMs - state.aboveSinceMs;
           if (state.elapsedAboveMs >= this.persistenceMs) {
             state.activeAlert = true;
             state.belowSinceMs = null;
+            if (this.singleActiveAlert) {
+              anyActiveAlert = true;
+              for (const otherType of Object.keys(this.deviationStates) as DeviationType[]) {
+                if (otherType !== type) {
+                  this.deviationStates[otherType].aboveSinceMs = null;
+                  this.deviationStates[otherType].elapsedAboveMs = 0;
+                }
+              }
+            }
           }
         } else if (value < thresholdOff) {
           state.aboveSinceMs = null;
@@ -685,6 +734,8 @@ export class PostureComparator {
             state.aboveSinceMs = null;
             state.belowSinceMs = null;
             state.elapsedAboveMs = 0;
+            this.lastAlertEndedAtMs = nowMs;
+            anyActiveAlert = false;
           }
         } else {
           state.belowSinceMs = null;

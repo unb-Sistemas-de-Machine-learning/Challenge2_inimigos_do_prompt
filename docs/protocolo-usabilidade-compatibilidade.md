@@ -10,7 +10,7 @@
 
 Para cumprir `RNF04`, `RNF05` e `RNF13` diretamente na interface web:
 
-- [`frontend/src/utils/browserCompatibility.ts`](../frontend/src/utils/browserCompatibility.ts) detecta navegador (`Chrome`, `Edge`, `Firefox`, `Safari`), sistema operacional (`Windows`, `macOS`, `Linux`) e valida as APIs obrigatórias:
+- `frontend/src/utils/browserCompatibility.ts` detecta navegador (`Chrome`, `Edge`, `Firefox`, `Safari`), sistema operacional (`Windows`, `macOS`, `Linux`) e valida as APIs obrigatórias:
   - Contexto seguro (`window.isSecureContext`: HTTPS ou `localhost`)
   - `navigator.mediaDevices.getUserMedia`
   - `WebAssembly` (MediaPipe Pose Landmarker local)

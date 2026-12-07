@@ -29,6 +29,7 @@ import {
 import { ErgonomicsChatPanel } from './ErgonomicsChatPanel';
 import { PostureTopPopup } from './PostureTopPopup';
 import { SessionDashboardPanel } from './SessionDashboardPanel';
+import { SetupPhotoDialog } from './SetupPhotoDialog';
 import {
   clearSessionHistory,
   cloneDeviationBreakdown,
@@ -1804,6 +1805,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
         {/* Barra lateral direita branca: Somente Alertas e Dicas de Postura */}
         <aside className="monitor-sidebar">
+          <SetupPhotoDialog />
           {activeTab === 'calibrar' ? (
             <>
               <div className="sidebar-block">

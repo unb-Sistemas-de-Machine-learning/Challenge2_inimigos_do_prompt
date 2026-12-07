@@ -113,6 +113,7 @@ export interface SetupAnalysis {
   analysis_id: string;
   observations: SetupObservation[];
   limitations: string[];
+  adjustments?: string[];
 }
 
 export interface ChatRequest {

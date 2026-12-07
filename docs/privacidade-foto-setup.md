@@ -4,7 +4,11 @@
 **Requisitos relacionados:** RF15, RF16, RNF02, RNF03, RNF09, RNF14 e `SPEC.md` (§9.2, §10, §13.4 e §14)  
 **Status:** Especificação técnica e operacional de **funcionalidade planejada** (controles obrigatórios antes de habilitar `POST /api/v1/setup/analyze`)
 
-> **Aviso de funcionalidade planejada:** esta política documenta os requisitos de privacidade e retenção zero para uma funcionalidade que **ainda não está habilitada na aplicação atual**. Hoje, o endpoint `POST /api/v1/setup/analyze` retorna `501 Not Implemented` e não existe fluxo de upload de foto no frontend; portanto, **nenhuma imagem de setup é coletada, enviada ou processada** pela aplicação no estado atual do repositório.
+> **Estado atual:** o painel **Foto do posto de trabalho** permite selecionar, mascarar e revisar a foto no navegador. O envio fica desabilitado por padrão e `POST /api/v1/setup/analyze` ainda retorna `501 Not Implemented`.
+
+O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa `multipart/form-data` com o campo `image` e o arquivo reencodificado `setup.jpg`. A interface lê `observations` e `limitations` de `SetupAnalysis` e aceita a lista opcional `adjustments` para o plano de ajustes.
+
+Habilite `VITE_SETUP_ANALYSIS_ENABLED=true` no build do frontend após confirmar o contrato com a API e verificar os critérios da seção 5.
 
 ---
 
@@ -61,7 +65,7 @@ Exibir um aviso curto e legível antes de o usuário selecionar ou tirar a foto:
 O botão de envio só deve ser habilitado após o fluxo local abaixo:
 
 1. **Carregamento local sem envio automático:** a imagem escolhida pelo usuário é carregada apenas na memória do navegador (`<canvas>`), sem upload automático ao selecionar o arquivo.
-2. **Remoção automática de EXIF no cliente:** ao renderizar a imagem no `<canvas>` e re-encodificá-la antes do envio, todos os metadados EXIF/IPTC/XMP são descartados no dispositivo do usuário.
+2. **Remoção de metadados no cliente:** o navegador reencodifica os pixels do `<canvas>` em JPEG. Antes do envio, o editor remove também os blocos JPEG de EXIF, XMP, IPTC e comentários que o encoder possa ter acrescentado.
 3. **Etapa de mascaramento:** disponibilizar ao usuário a marcação de áreas sensíveis (rostos, monitores ligados, crachás, documentos e itens pessoais) aplicando tarja opaca sólida ou desfoque irreversível diretamente nos pixels do `<canvas>` antes da exportação (a estratégia exata — manual, automática para rostos ou híbrida — está registrada na seção 6).
 4. **Pré-visualização e confirmação explícita:** exibir a imagem final já mascarada com confirmação explícita do usuário de que ela está pronta para envio sob retenção zero.
 5. **Envio sanitizado e limpeza local:** enviar apenas o blob re-encodificado (com nome de arquivo genérico, ex. `setup.jpg`, sem o nome original do dispositivo), revogar imediatamente o `ObjectURL` (`URL.revokeObjectURL`) e limpar o `<canvas>` após o envio ou cancelamento.

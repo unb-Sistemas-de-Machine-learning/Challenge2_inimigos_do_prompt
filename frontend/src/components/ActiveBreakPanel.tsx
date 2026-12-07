@@ -192,56 +192,91 @@ export function ActiveBreakPanel({
           />
         </div>
         <div className="active-break-timer-controls">
-          {variant === 'sidebar' && onStartGuidedBreak && (
-            <button
-              type="button"
-              className="btn-ink btn-coral"
-              onClick={() => onStartGuidedBreak(selectedMinutes)}
-            >
-              Iniciar Pausa Guiada na Câmera ({selectedMinutes} min)
-            </button>
+          {variant === 'sidebar' && onStartGuidedBreak ? (
+            <>
+              <button
+                type="button"
+                className="btn-ink btn-primary active-break-cta-full"
+                onClick={() => onStartGuidedBreak(selectedMinutes)}
+              >
+                Iniciar Pausa ({selectedMinutes} min)
+              </button>
+              <div className="active-break-secondary-row">
+                <button
+                  type="button"
+                  className="btn-ink btn-white"
+                  onClick={() => {
+                    chimePlayedRef.current = false;
+                    setRemainingSeconds(selectedMinutes * 60);
+                    setRunning(false);
+                  }}
+                >
+                  Reiniciar
+                </button>
+                <button
+                  type="button"
+                  className="btn-ink btn-coral"
+                  onClick={() => onComplete(selectedMinutes, elapsedSeconds)}
+                >
+                  Concluir
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn-ink btn-primary"
+                onClick={() => setRunning((r) => !r)}
+                disabled={remainingSeconds === 0}
+              >
+                {running
+                  ? 'Pausar Cronômetro'
+                  : hasStarted
+                    ? 'Retomar Cronômetro'
+                    : 'Iniciar Pausa'}
+              </button>
+              <button
+                type="button"
+                className="btn-ink btn-white"
+                onClick={() => {
+                  chimePlayedRef.current = false;
+                  setRemainingSeconds(selectedMinutes * 60);
+                  setRunning(false);
+                }}
+              >
+                Reiniciar
+              </button>
+              <button
+                type="button"
+                className="btn-ink btn-coral"
+                onClick={() => onComplete(selectedMinutes, elapsedSeconds)}
+              >
+                {remainingSeconds === 0 ? '✓ Concluir e Voltar' : 'Concluir Pausa'}
+              </button>
+              <button
+                type="button"
+                className="btn-ink btn-white"
+                onClick={onBackToMonitor}
+              >
+                Voltar ao Monitor
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            className="btn-ink btn-primary"
-            onClick={() => setRunning((r) => !r)}
-            disabled={remainingSeconds === 0}
-          >
-            {running
-              ? 'Pausar Cronômetro'
-              : hasStarted
-                ? 'Retomar Cronômetro'
-                : 'Iniciar Pausa'}
-          </button>
-          <button
-            type="button"
-            className="btn-ink btn-white"
-            onClick={() => {
-              chimePlayedRef.current = false;
-              setRemainingSeconds(selectedMinutes * 60);
-              setRunning(false);
-            }}
-          >
-            Reiniciar
-          </button>
-          <button
-            type="button"
-            className="btn-ink btn-coral"
-            onClick={() => onComplete(selectedMinutes, elapsedSeconds)}
-          >
-            {remainingSeconds === 0 ? '✓ Concluir e Voltar' : 'Concluir Pausa'}
-          </button>
-          <button
-            type="button"
-            className="btn-ink btn-white"
-            onClick={onBackToMonitor}
-          >
-            {variant === 'sidebar' ? 'Fechar Painel' : 'Voltar ao Monitor'}
-          </button>
         </div>
       </div>
 
-      {variant !== 'sidebar' && (
+      {variant === 'sidebar' ? (
+        <div className="active-break-sidebar-goals" aria-label="Metas da pausa na câmera">
+          <span className="active-break-label">Metas validadas na câmera</span>
+          <div className="active-break-goals-grid">
+            <span>1. Levantar</span>
+            <span>2. Alongar</span>
+            <span>3. Hidratar</span>
+            <span>4. Alinhar</span>
+          </div>
+        </div>
+      ) : (
         <>
           <div className="active-break-steps">
             {ACTIVE_BREAK_STEPS.map((step, idx) => {

@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import calibrationVideo from '../../assets/img/calibration.mp4';
 import ergoGif from '../../assets/img/ergo.gif';
 import ergoLogo from '../../assets/img/ergoAI-fundo.jpeg';
+import stepStandUpImg from '../../assets/img/Levante-se e afaste-se da tela.jpg';
+import stepMobilityImg from '../../assets/img/Mobilidade suave de ombros e punhos.jpg';
+import stepHydrateImg from '../../assets/img/Hidrate-se e retorne alinhado.jpg';
+import stepEyeRestImg from '../../assets/img/Descanso visual.jpg';
 import typeTooClose from '../../assets/img/types/type-1.jpg';
 import typeHeadTilt from '../../assets/img/types/type-3.jpg';
 import typeShoulderTilt from '../../assets/img/types/type-5.jpg';
@@ -693,6 +697,15 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   }, [guidedBreakActive, guidedBreakRemainingSeconds]);
 
   const startGuidedBreak = (durationMinutes: BreakDurationMinutes = DEFAULT_BREAK_DURATION_MINUTES) => {
+    // Desativa alertas do postureEngine ao trocar para o pausaEngine
+    comparatorRef.current.clearActiveAlerts();
+    setActiveAlerts([]);
+    setProlongedAbsence(false);
+    setBadPostureSeconds(0);
+    badPostureStartRef.current = null;
+    prevAlarmSoundKeyRef.current = null;
+    setDismissedHudAlert(null);
+
     setGuidedBreakDurationMinutes(durationMinutes);
     setGuidedBreakRemainingSeconds(durationMinutes * 60);
     setGuidedBreakStepIdx(0);
@@ -1313,148 +1326,165 @@ export function MonitorView({ onBack }: MonitorViewProps) {
         }
       }
 
-      const evaluation = comparatorRef.current.evaluate(features);
       lastConfidenceRef.current = features.avgConfidence;
       const nowEpochMs = Date.now();
-      const activeSet = new Set<KnowledgeCardType>(evaluation.activeAlerts);
-      if (evaluation.prolongedAbsence) {
-        activeSet.add('PROLONGED_ABSENCE');
-      }
-      for (const key of Object.keys(alertSinceRef.current) as KnowledgeCardType[]) {
-        if (!activeSet.has(key)) {
-          delete alertSinceRef.current[key];
-        }
-      }
-      for (const key of activeSet) {
-        if (alertSinceRef.current[key] === undefined) {
-          alertSinceRef.current[key] = nowEpochMs;
-        }
-      }
+      let currentAlerts: DeviationType[] = [];
 
-      // Notificação do sistema para desvio persistente com a aba oculta (RF08)
-      const topDeviation = evaluation.activeAlerts[0] ?? null;
-      if (
-        topDeviation &&
-        shouldNotifyDeviation({
-          alertMode: alertModeRef.current,
-          notificationsEnabled: notificationsEnabledRef.current,
-          permission: getNotificationPermission(),
-          label: topDeviation,
-          persistedMs: nowEpochMs - (alertSinceRef.current[topDeviation] ?? nowEpochMs),
-          lastNotifiedAtMs: lastNotifiedRef.current[topDeviation],
-          pageHidden: document.hidden,
-          nowMs: nowEpochMs,
-          minPersistenceMs: POPUP_SYSTEM_NOTIFY_PERSISTENCE_MS,
-        })
-      ) {
-        dispatchSystemNotification(topDeviation, nowEpochMs);
-      }
+      if (guidedBreakActiveRef.current) {
+        // pausaEngine ativo: ignora alertas posturais para não conflitar com os marcos da pausa
+        setActiveAlerts([]);
+        setProlongedAbsence(false);
+        setBadPostureSeconds(0);
+        badPostureStartRef.current = null;
+        prevAlarmSoundKeyRef.current = null;
+        setLiveStatus('Pausa ativa em andamento');
 
-      setActiveAlerts(evaluation.activeAlerts);
-      setProlongedAbsence(Boolean(evaluation.prolongedAbsence));
-
-      if (guidedBreakActiveRef.current && !guidedBreakCompletedRef.current) {
-        const currentIdx = guidedBreakStepIdxRef.current;
-        const milestone = GUIDED_BREAK_MILESTONES[currentIdx];
-        if (milestone) {
-          const matched = evaluateGuidedMilestone(
-            milestone.id,
-            landmarks ?? undefined,
-            features.avgConfidence,
-            evaluation.activeAlerts.length,
-          );
-          if (matched) {
-            if (guidedBreakHoldStartRef.current === null) {
-              guidedBreakHoldStartRef.current = nowEpochMs;
-            }
-            const heldMs = nowEpochMs - guidedBreakHoldStartRef.current;
-            const pct = Math.min(100, Math.round((heldMs / GUIDED_BREAK_HOLD_MS) * 100));
-            setGuidedBreakStepProgress(pct);
-            if (heldMs >= GUIDED_BREAK_HOLD_MS) {
-              guidedBreakHoldStartRef.current = null;
-              setGuidedBreakStepProgress(0);
-              if (currentIdx + 1 < GUIDED_BREAK_MILESTONES.length) {
-                const nextIdx = currentIdx + 1;
-                guidedBreakStepIdxRef.current = nextIdx;
-                setGuidedBreakStepIdx(nextIdx);
-              } else {
-                guidedBreakCompletedRef.current = true;
-                setGuidedBreakCompleted(true);
-                if (soundEnabledRef.current) {
-                  playBreakCompleteChime();
+        if (!guidedBreakCompletedRef.current) {
+          const currentIdx = guidedBreakStepIdxRef.current;
+          const milestone = GUIDED_BREAK_MILESTONES[currentIdx];
+          if (milestone) {
+            const alertsCountForReturn =
+              milestone.id === 'return_posture'
+                ? comparatorRef.current.evaluate(features).activeAlerts.length
+                : 0;
+            const matched = evaluateGuidedMilestone(
+              milestone.id,
+              landmarks ?? undefined,
+              features.avgConfidence,
+              alertsCountForReturn,
+            );
+            if (matched) {
+              if (guidedBreakHoldStartRef.current === null) {
+                guidedBreakHoldStartRef.current = nowEpochMs;
+              }
+              const heldMs = nowEpochMs - guidedBreakHoldStartRef.current;
+              const pct = Math.min(100, Math.round((heldMs / GUIDED_BREAK_HOLD_MS) * 100));
+              setGuidedBreakStepProgress(pct);
+              if (heldMs >= GUIDED_BREAK_HOLD_MS) {
+                guidedBreakHoldStartRef.current = null;
+                setGuidedBreakStepProgress(0);
+                if (currentIdx + 1 < GUIDED_BREAK_MILESTONES.length) {
+                  const nextIdx = currentIdx + 1;
+                  guidedBreakStepIdxRef.current = nextIdx;
+                  setGuidedBreakStepIdx(nextIdx);
+                } else {
+                  guidedBreakCompletedRef.current = true;
+                  setGuidedBreakCompleted(true);
+                  if (soundEnabledRef.current) {
+                    playBreakCompleteChime();
+                  }
                 }
               }
+            } else {
+              guidedBreakHoldStartRef.current = null;
+              setGuidedBreakStepProgress(0);
             }
-          } else {
-            guidedBreakHoldStartRef.current = null;
-            setGuidedBreakStepProgress(0);
           }
-        }
-      }
-
-      if (topDeviation && topDeviation !== prevAlarmSoundKeyRef.current) {
-        prevAlarmSoundKeyRef.current = topDeviation;
-        if (soundEnabledRef.current) {
-          playAlarmSound();
-        }
-      } else if (!topDeviation) {
-        prevAlarmSoundKeyRef.current = null;
-      }
-
-      // Contabiliza métricas por tipo de desvio para o Dashboard e Histórico (RF17/RF18)
-      if (features.valid && calibrationRef.current && !evaluation.prolongedAbsence) {
-        validFramesRef.current += 1;
-        if (evaluation.activeAlerts.length === 0) {
-          adequateFramesRef.current += 1;
-        }
-        let countChanged = false;
-        for (const deviationType of evaluation.activeAlerts) {
-          if (!prevActiveAlertsRef.current.has(deviationType)) {
-            sessionDeviationsRef.current[deviationType].count += 1;
-            sessionAlertsCountRef.current += 1;
-            countChanged = true;
-          }
-          sessionDeviationsRef.current[deviationType].totalDurationMs += 100;
-        }
-        prevActiveAlertsRef.current = new Set(evaluation.activeAlerts);
-        if (countChanged) {
-          setCurrentAlertsCount(sessionAlertsCountRef.current);
-          setCurrentDeviations(cloneDeviationBreakdown(sessionDeviationsRef.current));
         }
       } else {
-        prevActiveAlertsRef.current = new Set();
-      }
-      if ('measuredValues' in evaluation && evaluation.measuredValues) {
-        measuredRef.current = evaluation.measuredValues;
-        setMeasured(evaluation.measuredValues);
-      }
-      if ('ratios' in evaluation && evaluation.ratios) {
-        ratiosRef.current = evaluation.ratios;
-        setRatios(evaluation.ratios);
-        const hasAnyDeviation =
-          evaluation.activeAlerts.length > 0 ||
-          Object.values(evaluation.ratios).some((r) => r >= 1);
-        if (hasAnyDeviation && calibrationRef.current && !evaluation.prolongedAbsence) {
-          if (badPostureStartRef.current === null) {
-            badPostureStartRef.current = nowEpochMs;
+        const evaluation = comparatorRef.current.evaluate(features);
+        currentAlerts = evaluation.activeAlerts;
+        const activeSet = new Set<KnowledgeCardType>(evaluation.activeAlerts);
+        if (evaluation.prolongedAbsence) {
+          activeSet.add('PROLONGED_ABSENCE');
+        }
+        for (const key of Object.keys(alertSinceRef.current) as KnowledgeCardType[]) {
+          if (!activeSet.has(key)) {
+            delete alertSinceRef.current[key];
           }
-          const nextSec = Math.max(1, Math.floor((nowEpochMs - badPostureStartRef.current) / 1000));
-          setBadPostureSeconds((prev) => (prev === nextSec ? prev : nextSec));
+        }
+        for (const key of activeSet) {
+          if (alertSinceRef.current[key] === undefined) {
+            alertSinceRef.current[key] = nowEpochMs;
+          }
+        }
+
+        // Notificação do sistema para desvio persistente com a aba oculta (RF08)
+        const topDeviation = evaluation.activeAlerts[0] ?? null;
+        if (
+          topDeviation &&
+          shouldNotifyDeviation({
+            alertMode: alertModeRef.current,
+            notificationsEnabled: notificationsEnabledRef.current,
+            permission: getNotificationPermission(),
+            label: topDeviation,
+            persistedMs: nowEpochMs - (alertSinceRef.current[topDeviation] ?? nowEpochMs),
+            lastNotifiedAtMs: lastNotifiedRef.current[topDeviation],
+            pageHidden: document.hidden,
+            nowMs: nowEpochMs,
+            minPersistenceMs: POPUP_SYSTEM_NOTIFY_PERSISTENCE_MS,
+          })
+        ) {
+          dispatchSystemNotification(topDeviation, nowEpochMs);
+        }
+
+        setActiveAlerts(evaluation.activeAlerts);
+        setProlongedAbsence(Boolean(evaluation.prolongedAbsence));
+
+        if (topDeviation && topDeviation !== prevAlarmSoundKeyRef.current) {
+          prevAlarmSoundKeyRef.current = topDeviation;
+          if (soundEnabledRef.current) {
+            playAlarmSound();
+          }
+        } else if (!topDeviation) {
+          prevAlarmSoundKeyRef.current = null;
+        }
+
+        // Contabiliza métricas por tipo de desvio para o Dashboard e Histórico (RF17/RF18)
+        if (features.valid && calibrationRef.current && !evaluation.prolongedAbsence) {
+          validFramesRef.current += 1;
+          if (evaluation.activeAlerts.length === 0) {
+            adequateFramesRef.current += 1;
+          }
+          let countChanged = false;
+          for (const deviationType of evaluation.activeAlerts) {
+            if (!prevActiveAlertsRef.current.has(deviationType)) {
+              sessionDeviationsRef.current[deviationType].count += 1;
+              sessionAlertsCountRef.current += 1;
+              countChanged = true;
+            }
+            sessionDeviationsRef.current[deviationType].totalDurationMs += 100;
+          }
+          prevActiveAlertsRef.current = new Set(evaluation.activeAlerts);
+          if (countChanged) {
+            setCurrentAlertsCount(sessionAlertsCountRef.current);
+            setCurrentDeviations(cloneDeviationBreakdown(sessionDeviationsRef.current));
+          }
         } else {
-          badPostureStartRef.current = null;
-          setBadPostureSeconds((prev) => (prev === 0 ? prev : 0));
+          prevActiveAlertsRef.current = new Set();
         }
-      }
-      if (evaluation.prolongedAbsence) {
-        setLiveStatus('Ausência prolongada — Pausa contabilizada');
-      } else if (!features.valid) {
-        setLiveStatus('Confiança baixa — centralize rosto e ombros');
-      } else if (!calibrationRef.current) {
-        setLiveStatus('Landmarks detectados · Calibragem pendente');
-      } else if (evaluation.activeAlerts.length > 0) {
-        setLiveStatus('Desvio persistente identificado');
-      } else {
-        setLiveStatus('Postura adequada');
+        if ('measuredValues' in evaluation && evaluation.measuredValues) {
+          measuredRef.current = evaluation.measuredValues;
+          setMeasured(evaluation.measuredValues);
+        }
+        if ('ratios' in evaluation && evaluation.ratios) {
+          ratiosRef.current = evaluation.ratios;
+          setRatios(evaluation.ratios);
+          const hasAnyDeviation =
+            evaluation.activeAlerts.length > 0 ||
+            Object.values(evaluation.ratios).some((r) => r >= 1);
+          if (hasAnyDeviation && calibrationRef.current && !evaluation.prolongedAbsence) {
+            if (badPostureStartRef.current === null) {
+              badPostureStartRef.current = nowEpochMs;
+            }
+            const nextSec = Math.max(1, Math.floor((nowEpochMs - badPostureStartRef.current) / 1000));
+            setBadPostureSeconds((prev) => (prev === nextSec ? prev : nextSec));
+          } else {
+            badPostureStartRef.current = null;
+            setBadPostureSeconds((prev) => (prev === 0 ? prev : 0));
+          }
+        }
+        if (evaluation.prolongedAbsence) {
+          setLiveStatus('Ausência prolongada — Pausa contabilizada');
+        } else if (!features.valid) {
+          setLiveStatus('Confiança baixa — centralize rosto e ombros');
+        } else if (!calibrationRef.current) {
+          setLiveStatus('Landmarks detectados · Calibragem pendente');
+        } else if (evaluation.activeAlerts.length > 0) {
+          setLiveStatus('Desvio persistente identificado');
+        } else {
+          setLiveStatus('Postura adequada');
+        }
       }
 
       const ctx = canvas.getContext('2d');
@@ -1466,7 +1496,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             canvas.height,
             landmarks,
             calibrationRef.current,
-            evaluation.activeAlerts.length > 0,
+            currentAlerts.length > 0,
           );
         } else {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1494,8 +1524,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             pctx.restore();
           }
 
-          if (evaluation.activeAlerts.length > 0) {
-            const topAlert = evaluation.activeAlerts[0];
+          if (currentAlerts.length > 0) {
+            const topAlert = currentAlerts[0];
             pctx.save();
             pctx.strokeStyle = '#EF4444';
             pctx.lineWidth = 14;
@@ -2228,17 +2258,41 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
                     <div className="guided-break-card">
                       {guidedBreakCompleted ? (
-                        <>
-                          <h3>Todos os marcos concluídos!</h3>
-                          <p>
-                            Você se levantou, alongou, hidratou-se e retornou alinhado. Clique abaixo
-                            para registrar a pausa.
-                          </p>
-                        </>
+                        <div className="guided-break-card-main">
+                          <img
+                            src={stepHydrateImg}
+                            alt="Pausa concluída"
+                            className="guided-break-mascot"
+                          />
+                          <div className="guided-break-card-copy">
+                            <h3>Todos os marcos concluídos!</h3>
+                            <p>
+                              Você se levantou, alongou, hidratou-se e retornou alinhado. Clique
+                              abaixo para registrar a pausa.
+                            </p>
+                          </div>
+                        </div>
                       ) : (
                         <>
-                          <h3>{currentMilestone?.title}</h3>
-                          <p>{currentMilestone?.instruction}</p>
+                          <div className="guided-break-card-main">
+                            <img
+                              src={
+                                currentMilestone?.id === 'stand_up'
+                                  ? stepStandUpImg
+                                  : currentMilestone?.id === 'stretch'
+                                    ? stepMobilityImg
+                                    : currentMilestone?.id === 'hydrate'
+                                      ? stepHydrateImg
+                                      : stepEyeRestImg
+                              }
+                              alt={currentMilestone?.title ?? 'Marco da pausa'}
+                              className="guided-break-mascot"
+                            />
+                            <div className="guided-break-card-copy">
+                              <h3>{currentMilestone?.title}</h3>
+                              <p>{currentMilestone?.instruction}</p>
+                            </div>
+                          </div>
                           <div className="guided-break-validation-row">
                             <span className="guided-break-hint">
                               {guidedBreakStepProgress > 0

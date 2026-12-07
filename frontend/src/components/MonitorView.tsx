@@ -45,6 +45,7 @@ import {
 } from './guidedBreak';
 import { ErgonomicsChatPanel } from './ErgonomicsChatPanel';
 import {
+  buildRoutineContextSummary,
   loadRoutineContext,
   saveRoutineContext,
   type RoutineContext,
@@ -397,7 +398,15 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [questionIdx, setQuestionIdx] = useState(0);
   const [questionnaireSaved, setQuestionnaireSaved] = useState(false);
   const [customBreakFreqOpen, setCustomBreakFreqOpen] = useState(false);
+  const [customWorkAreaOpen, setCustomWorkAreaOpen] = useState(false);
   const [isPhotoDragOver, setIsPhotoDragOver] = useState(false);
+  const [auditModeEnabled, setAuditModeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ergoai_audit_mode_enabled_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [routineContext, setRoutineContext] = useState<RoutineContext>(
     () => loadRoutineContext().context,
   );
@@ -1129,8 +1138,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        if (questionIdx < 4) {
-          setQuestionIdx((q) => Math.min(4, q + 1));
+        if (questionIdx < 7) {
+          setQuestionIdx((q) => Math.min(7, q + 1));
         } else {
           saveRoutineContext(routineContext);
           try {
@@ -1650,6 +1659,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             : ratiosRef.current?.[primaryAlertType],
         cameraMode: 'frontal',
       });
+      event.user_context = buildRoutineContextSummary(routineContext);
       activeEventIdRef.current = event.event_id;
 
       try {
@@ -1820,13 +1830,15 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           >
             5. Pausa Ativa{breakDue ? ' · Agora' : ''}
           </button>
-          <button
-            type="button"
-            className={`monitor-seg-btn ${activeTab === 'audit' ? 'active' : ''}`}
-            onClick={() => setActiveTab('audit')}
-          >
-            6. Auditoria
-          </button>
+          {auditModeEnabled && (
+            <button
+              type="button"
+              className={`monitor-seg-btn ${activeTab === 'audit' ? 'active' : ''}`}
+              onClick={() => setActiveTab('audit')}
+            >
+              6. Auditoria
+            </button>
+          )}
         </div>
 
         <div className="monitor-topbar-right">
@@ -2048,6 +2060,36 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                           : '100% Local'}
                     </strong>
                   </div>
+                </div>
+
+                <div className="settings-toggle-row" style={{ marginTop: '0.75rem' }}>
+                  <div>
+                    <strong style={{ fontSize: '0.86rem' }}>Aba de Auditoria técnica (RF19)</strong>
+                    <small style={{ display: 'block', color: 'var(--text-muted)' }}>
+                      Exibe a aba 6. Auditoria para inspecionar métricas e evidências do motor.
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className={`active-break-pill ${auditModeEnabled ? 'active' : ''}`}
+                    aria-pressed={auditModeEnabled}
+                    onClick={() => {
+                      setAuditModeEnabled((prev) => {
+                        const next = !prev;
+                        try {
+                          localStorage.setItem('ergoai_audit_mode_enabled_v1', String(next));
+                        } catch {
+                          // Ignora
+                        }
+                        if (!next && activeTab === 'audit') {
+                          setActiveTab('monitor');
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    {auditModeEnabled ? 'ON' : 'OFF'}
+                  </button>
                 </div>
               </section>
 
@@ -2533,7 +2575,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                     <div className="calib-inline-wizard" aria-label="Questionário de calibração completa">
                       <div className="calib-wizard-top">
                         <span className="calib-ref-badge">
-                          Calibração Completa · Pergunta {questionIdx + 1} de 5
+                          Calibração Completa · Pergunta {questionIdx + 1} de 8
                         </span>
                         <button
                           type="button"
@@ -2586,8 +2628,60 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
                         {questionIdx === 1 && (
                           <>
-                            <h2>Qual é a sua estação principal de trabalho?</h2>
-                            <p>Telas de notebook e monitores externos exigem alturas diferentes.</p>
+                            <h2>Com o que você trabalha ou estuda?</h2>
+                            <p>Usamos sua rotina para mandar dicas práticas ligadas ao seu dia a dia.</p>
+                            <div className="calib-chip-group">
+                              {[
+                                'Programação / TI',
+                                'Design / Edição',
+                                'Administração / Texto',
+                                'Atendimento / Reuniões',
+                              ].map((area) => (
+                                <button
+                                  key={area}
+                                  type="button"
+                                  className={`calib-choice-chip ${
+                                    !customWorkAreaOpen && routineContext.workArea === area
+                                      ? 'active'
+                                      : ''
+                                  }`}
+                                  onClick={() => {
+                                    setCustomWorkAreaOpen(false);
+                                    setRoutineContext((prev) => ({ ...prev, workArea: area }));
+                                  }}
+                                >
+                                  {area}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                className={`calib-choice-chip ${customWorkAreaOpen ? 'active' : ''}`}
+                                onClick={() => {
+                                  setCustomWorkAreaOpen(true);
+                                  setRoutineContext((prev) => ({ ...prev, workArea: '' }));
+                                }}
+                              >
+                                Outro
+                              </button>
+                            </div>
+                            {customWorkAreaOpen && (
+                              <input
+                                type="text"
+                                className="calib-wizard-input"
+                                value={routineContext.workArea ?? ''}
+                                placeholder="Ex.: Engenharia, jogos, estudos..."
+                                onChange={(e) =>
+                                  setRoutineContext((prev) => ({ ...prev, workArea: e.target.value }))
+                                }
+                              />
+                            )}
+                          </>
+                        )}
+
+                        {questionIdx === 2 && (
+                          <>
+                            <h2>Qual é a sua estação de trabalho?</h2>
+                            <p>Informe o tipo de tela e se você costuma usar duas telas.</p>
                             <select
                               className="calib-wizard-input"
                               value={routineContext.workstation}
@@ -2602,10 +2696,62 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                               <option value="monitor_externo">Monitor externo</option>
                               <option value="misto">Notebook + Monitor</option>
                             </select>
+                            <div className="calib-chip-group" aria-label="Você usa duas telas?">
+                              <button
+                                type="button"
+                                className={`calib-choice-chip ${
+                                  routineContext.dualMonitor === 'nao' ? 'active' : ''
+                                }`}
+                                onClick={() =>
+                                  setRoutineContext((prev) => ({ ...prev, dualMonitor: 'nao' }))
+                                }
+                              >
+                                1 tela apenas
+                              </button>
+                              <button
+                                type="button"
+                                className={`calib-choice-chip ${
+                                  routineContext.dualMonitor === 'sim' ? 'active' : ''
+                                }`}
+                                onClick={() =>
+                                  setRoutineContext((prev) => ({ ...prev, dualMonitor: 'sim' }))
+                                }
+                              >
+                                Uso duas telas
+                              </button>
+                            </div>
                           </>
                         )}
 
-                        {questionIdx === 2 && (
+                        {questionIdx === 3 && (
+                          <>
+                            <h2>Como é a sua cadeira de trabalho?</h2>
+                            <p>O apoio lombar e dos braços muda a forma como ajustamos suas dicas.</p>
+                            <div className="calib-chip-group">
+                              {[
+                                'Ergonômica com ajustes',
+                                'Escritório simples',
+                                'Cadeira comum / sem braço',
+                                'Sofá ou cama',
+                              ].map((chair) => (
+                                <button
+                                  key={chair}
+                                  type="button"
+                                  className={`calib-choice-chip ${
+                                    routineContext.chairType === chair ? 'active' : ''
+                                  }`}
+                                  onClick={() =>
+                                    setRoutineContext((prev) => ({ ...prev, chairType: chair }))
+                                  }
+                                >
+                                  {chair}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+
+                        {questionIdx === 4 && (
                           <>
                             <h2>Com que frequência você faz pausas hoje?</h2>
                             <p>Selecione uma opção pronta ou escolha Outro para informar a sua.</p>
@@ -2666,7 +2812,34 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                           </>
                         )}
 
-                        {questionIdx === 3 && (
+                        {questionIdx === 5 && (
+                          <>
+                            <h2>Você costuma beber água durante o trabalho?</h2>
+                            <p>Lembrar de se hidratar também ajuda a quebrar longos períodos sentado.</p>
+                            <div className="calib-chip-group">
+                              {[
+                                'Sim, garrafa sempre por perto',
+                                'Às vezes, quando lembro',
+                                'Raramente bebo água',
+                              ].map((water) => (
+                                <button
+                                  key={water}
+                                  type="button"
+                                  className={`calib-choice-chip ${
+                                    routineContext.waterHabit === water ? 'active' : ''
+                                  }`}
+                                  onClick={() =>
+                                    setRoutineContext((prev) => ({ ...prev, waterHabit: water }))
+                                  }
+                                >
+                                  {water}
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+
+                        {questionIdx === 6 && (
                           <>
                             <h2>Você sente alguma dor ou desconforto ao trabalhar?</h2>
                             <p>Opcional: marque onde incomoda ou descreva alguma condição do posto.</p>
@@ -2704,7 +2877,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                           </>
                         )}
 
-                        {questionIdx === 4 && (
+                        {questionIdx === 7 && (
                           <>
                             <h2>Quer anexar uma foto do seu posto de trabalho?</h2>
                             <p>Opcional: fica salva apenas localmente para contextualizar seu setup.</p>
@@ -2769,11 +2942,11 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
                         <span className="calib-kbd-hint">Use ← e → para navegar</span>
 
-                        {questionIdx < 4 ? (
+                        {questionIdx < 7 ? (
                           <button
                             type="button"
                             className="btn-ink btn-primary"
-                            onClick={() => setQuestionIdx((q) => Math.min(4, q + 1))}
+                            onClick={() => setQuestionIdx((q) => Math.min(7, q + 1))}
                           >
                             Próxima →
                           </button>

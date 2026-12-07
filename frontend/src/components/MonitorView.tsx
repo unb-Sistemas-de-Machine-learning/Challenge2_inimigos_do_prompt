@@ -67,6 +67,10 @@ import {
   type ResolvedMediaPipeAssets,
 } from '../vision/mediapipeAssets';
 import {
+  checkBrowserCompatibility,
+  type BrowserCompatibilityReport,
+} from '../utils/browserCompatibility';
+import {
   RAG_COOLDOWN_MS,
   RAG_PERSISTENCE_MS,
   buildPostureEvent,
@@ -86,6 +90,7 @@ import {
   type NotificationPermissionState,
   type PostureAlertMode,
 } from './monitorNotifications';
+import { AuditModePanel } from './AuditModePanel';
 import {
   CALIBRATION_PROFILES,
   CalibrationCollector,
@@ -95,6 +100,7 @@ import {
   type CalibrationData,
   type CalibrationProfileId,
   type CalibrationProfilesMap,
+  type ExtractedFeatures,
   type LandmarkPoint,
 } from '../posture-engine/postureEngine';
 
@@ -102,7 +108,7 @@ interface MonitorViewProps {
   onBack: () => void;
 }
 
-type SidebarTab = 'calibrar' | 'monitor' | 'chat' | 'dashboard' | 'break';
+type SidebarTab = 'calibrar' | 'monitor' | 'chat' | 'dashboard' | 'break' | 'audit';
 
 const CALIBRATION_STORAGE_KEY = 'ergoai_calibration_v1';
 
@@ -340,6 +346,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [isPiPActive, setIsPiPActive] = useState(false);
   const [pipNotice, setPipNotice] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [browserCompat] = useState<BrowserCompatibilityReport>(() => checkBrowserCompatibility());
   const [activeTab, setActiveTab] = useState<SidebarTab>('calibrar');
   const [showOverlay, setShowOverlay] = useState(true);
   const [ragAlertsEnabled, setRagAlertsEnabled] = useState(true);
@@ -521,6 +528,11 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [prolongedAbsence, setProlongedAbsence] = useState(false);
   const [measured, setMeasured] = useState<Record<DeviationType, number> | null>(null);
   const [ratios, setRatios] = useState<Record<DeviationType, number> | null>(null);
+  const [auditAvgConfidence, setAuditAvgConfidence] = useState(0);
+  const [auditLatencyMs, setAuditLatencyMs] = useState<number | null>(null);
+  const [auditLandmarks, setAuditLandmarks] = useState<
+    ExtractedFeatures['snapshotLandmarks'] | null
+  >(null);
   const [ragRecommendation, setRagRecommendation] =
     useState<RecommendationResponse | null>(null);
   const [ragSourceStatus, setRagSourceStatus] = useState<
@@ -1327,6 +1339,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       }
 
       lastConfidenceRef.current = features.avgConfidence;
+      setAuditAvgConfidence(features.avgConfidence);
+      setAuditLandmarks(features.snapshotLandmarks ?? null);
       const nowEpochMs = Date.now();
       let currentAlerts: DeviationType[] = [];
 
@@ -1383,6 +1397,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
         }
       } else {
         const evaluation = comparatorRef.current.evaluate(features);
+        setAuditLatencyMs(evaluation.evaluationLatencyMs);
         currentAlerts = evaluation.activeAlerts;
         const activeSet = new Set<KnowledgeCardType>(evaluation.activeAlerts);
         if (evaluation.prolongedAbsence) {
@@ -1773,6 +1788,13 @@ export function MonitorView({ onBack }: MonitorViewProps) {
           >
             5. Pausa Ativa{breakDue ? ' · Agora' : ''}
           </button>
+          <button
+            type="button"
+            className={`monitor-seg-btn ${activeTab === 'audit' ? 'active' : ''}`}
+            onClick={() => setActiveTab('audit')}
+          >
+            6. Auditoria
+          </button>
         </div>
 
         <div className="monitor-topbar-right">
@@ -2075,6 +2097,16 @@ export function MonitorView({ onBack }: MonitorViewProps) {
 
         {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG / Dashboard / Pausa Ativa mantendo vídeo montado) */}
         <section className="monitor-center-stage">
+          {!browserCompat.supported && (
+            <div className="active-break-banner" role="alert">
+              <div>
+                <strong>Compatibilidade do navegador (RNF05):</strong>{' '}
+                <span>
+                  {browserCompat.summary}. {browserCompat.guidance[0] ?? ''}
+                </span>
+              </div>
+            </div>
+          )}
           {breakDue && activeTab !== 'break' && (
             <div className="active-break-banner" role="status">
               <div>
@@ -2141,6 +2173,24 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             />
           )}
 
+          {activeTab === 'audit' && (
+            <AuditModePanel
+              cameraActive={cameraActive}
+              liveStatus={liveStatus}
+              activeProfile={activeProfile}
+              toleranceFactor={toleranceFactor}
+              avgConfidence={auditAvgConfidence}
+              evaluationLatencyMs={auditLatencyMs}
+              activeAlerts={activeAlerts}
+              prolongedAbsence={prolongedAbsence}
+              measured={measured}
+              ratios={ratios}
+              snapshotLandmarks={auditLandmarks}
+              ragRecommendation={ragRecommendation}
+              ragSourceStatus={ragSourceStatus}
+            />
+          )}
+
           {(activeTab === 'calibrar' || activeTab === 'monitor') && (
             <div className="coords-top-strip" aria-label="Coordenadas ao vivo">
               <div className={`coord-pill level-${getMetricLevel(ratios?.FORWARD_HEAD)}`}>
@@ -2187,7 +2237,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
             style={
               activeTab === 'chat' ||
               activeTab === 'dashboard' ||
-              activeTab === 'break'
+              activeTab === 'break' ||
+              activeTab === 'audit'
                 ? { display: 'none' }
                 : undefined
             }

@@ -3566,3 +3566,228 @@ body {
   gap: 0.5rem;
   margin-top: 0.15rem;
 }
+
+/* ==========================================================================
+   MODO AUDITORIA (#auditPanel — RF19 / RNF14)
+   ========================================================================== */
+.audit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+}
+
+.audit-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 1rem 1.15rem;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.audit-header h2 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.audit-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.audit-safety-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  white-space: nowrap;
+}
+
+.audit-safety-pill.tone-approved {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.audit-safety-pill.tone-refused {
+  background: #fff1f2;
+  color: #9f1239;
+}
+
+.audit-safety-pill.tone-neutral {
+  background: #f4f4f5;
+  color: var(--ink);
+}
+
+.audit-live-rag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.audit-safety-box {
+  background: var(--bg-page);
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.82rem;
+}
+
+.audit-safety-box ul {
+  list-style: none;
+  margin-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.audit-safety-box li span {
+  color: var(--text-muted);
+}
+
+.audit-evidence-list,
+.audit-event-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+}
+
+.audit-evidence-card {
+  padding: 0.55rem 0.75rem;
+  border-left: 3px solid var(--emerald);
+  background: rgba(16, 185, 129, 0.08);
+  border-radius: 8px;
+}
+
+.audit-evidence-card p {
+  font-style: italic;
+  margin: 0 0 0.25rem 0;
+  line-height: 1.4;
+}
+
+.audit-evidence-card small {
+  color: var(--text-muted);
+}
+
+.audit-warning-banner {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--ink);
+  background: var(--amber);
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+.audit-events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.audit-event-card {
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.audit-event-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.audit-event-endpoint {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.audit-method-tag,
+.audit-status-code,
+.audit-mode-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: #ffffff;
+}
+
+.audit-mode-tag {
+  background: var(--amber);
+}
+
+.audit-event-time {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.audit-event-safety {
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--ink);
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.audit-event-safety.tone-approved {
+  background: #ecfdf5;
+}
+
+.audit-event-safety.tone-refused {
+  background: #fff1f2;
+}
+
+.audit-metrics-table,
+.audit-landmarks-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.audit-metric-row,
+.audit-landmark-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  background: var(--bg-page);
+  border: 1px solid #d4d4d8;
+}
+
+.audit-metric-row.is-alert {
+  border-color: var(--coral);
+  background: rgba(255, 107, 74, 0.12);
+}
+
+.audit-pii-footer {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1.5px dashed var(--ink);
+}

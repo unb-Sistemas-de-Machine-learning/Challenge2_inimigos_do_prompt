@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FeedbackRequest, PostureEvent, RecommendationResponse } from '../types/contracts';
 import {
+  analyzeSetupPhoto,
   fetchKnowledgeStatus,
   fetchRecommendation,
   submitFeedback,
@@ -27,6 +28,45 @@ const sampleEvent: PostureEvent = {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('análise de foto do posto de trabalho', () => {
+  it('envia apenas o JPEG preparado sob nome genérico e interpreta as ressalvas', async () => {
+    const result = {
+      analysis_id: '11111111-1111-4111-8111-111111111111',
+      observations: [],
+      limitations: ['A foto não permite medir distâncias.'],
+      adjustments: ['Confira a altura do monitor.'],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    const photo = new Blob(['JPEG preparado'], { type: 'image/jpeg' });
+
+    await expect(analyzeSetupPhoto(photo, new AbortController().signal)).resolves.toEqual(result);
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/api\/v1\/setup\/analyze$/);
+    expect(request.method).toBe('POST');
+    expect(request.cache).toBe('no-store');
+    expect([...request.body.keys()]).toEqual(['image']);
+    const file = request.body.get('image');
+    expect(file.name).toBe('setup.jpg');
+    expect(file.type).toBe(photo.type);
+    expect(await file.text()).toBe(await photo.text());
+  });
+
+  it('rejeita uma resposta incompatível com o painel de resultados', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      analysis_id: '11111111-1111-4111-8111-111111111111',
+      observations: [null],
+      limitations: [],
+    })));
+
+    await expect(analyzeSetupPhoto(
+      new Blob([], { type: 'image/jpeg' }),
+      new AbortController().signal,
+    )).rejects.toThrow('Resposta de análise inválida.');
+  });
 });
 
 describe('API client (recommendations, feedback, knowledge/status)', () => {

@@ -113,6 +113,7 @@ export interface SetupAnalysis {
   analysis_id: string;
   observations: SetupObservation[];
   limitations: string[];
+  adjustments?: string[];
 }
 
 export interface ChatRequest {
@@ -163,6 +164,81 @@ export interface FeedbackRequest {
 export interface FeedbackResponse {
   status: string;
   event_id: string;
+}
+
+// ============================================================================
+// Contratos de Auditoria e Observabilidade (RF19 / RNF14)
+// Espelho de backend/app/schemas/audit.py
+// ============================================================================
+
+export interface TokenUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
+export interface ModelCallAudit {
+  model: string;
+  provider: string;
+  latency_ms: number;
+  success: boolean;
+  error_type?: string | null;
+  token_usage: TokenUsage;
+}
+
+export type AuditEventType =
+  | 'http_request'
+  | 'recommendation'
+  | 'chat'
+  | 'feedback'
+  | 'llm_call'
+  | 'error';
+
+export interface AuditEvent {
+  audit_id: string;
+  timestamp: string;
+  event_type: AuditEventType;
+  endpoint: string;
+  method: string;
+  status_code: number;
+  latency_ms: number;
+  mode?: string | null;
+  category?: string | null;
+  grounded?: boolean | null;
+  confidence?: number | null;
+  evidence: EvidenceItem[];
+  safety?: SafetyDecision | null;
+  model_call?: ModelCallAudit | null;
+  error_type?: string | null;
+}
+
+export interface ExperimentSummary {
+  experiment_id: string;
+  file_name: string;
+  version?: string | null;
+  summary_metrics: Record<string, unknown>;
+}
+
+export interface AuditEventsResponse {
+  total: number;
+  items: AuditEvent[];
+}
+
+export interface AuditSummaryResponse {
+  total_requests: number;
+  total_errors: number;
+  error_rate: number;
+  latency_ms_avg: number;
+  latency_ms_p95: number;
+  total_model_calls: number;
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
+  total_tokens: number;
+  safety_approved_count: number;
+  safety_refused_count: number;
+  rag_evidence_events_count: number;
+  experiments: ExperimentSummary[];
+  pii_policy: string;
 }
 
 // ============================================================================

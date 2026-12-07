@@ -23,7 +23,9 @@ from app.schemas.audit import AuditEvent
 from app.schemas.contracts import EvidenceItem, SafetyDecision
 
 logger = logging.getLogger(__name__)
-_RAG_AUDIT_PATHS = frozenset({"/api/v1/recommendations", "/api/v1/chat"})
+_RAG_AUDIT_PATHS = frozenset(
+    {"/api/v1/recommendations", "/api/v1/chat", "/api/v1/setup/analyze", "/api/v1/plan"}
+)
 
 
 def _resolve_event_type(path: str, status_code: int) -> str:

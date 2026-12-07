@@ -1,0 +1,109 @@
+{
+  "experiment_id": "QA-UX-ISSUE-6-SECAO-5",
+  "total_scenarios": 9,
+  "passed_scenarios": 9,
+  "pass_rate": 1.0,
+  "scenarios": [
+    {
+      "id": "inicio_monitoramento",
+      "nome": "Início do monitoramento",
+      "requisitos": [
+        "RF01",
+        "RF02",
+        "RN01",
+        "RNF04",
+        "RNF05"
+      ],
+      "passed": true,
+      "detail": "Detector de compatibilidade (RNF05/RNF13) e Service Worker (RNF12) presentes."
+    },
+    {
+      "id": "calibracao",
+      "nome": "Calibração",
+      "requisitos": [
+        "RF04",
+        "RN02",
+        "RNF04"
+      ],
+      "passed": true,
+      "detail": "30 cenários executados com calibração individual no motor TS."
+    },
+    {
+      "id": "desvio_persistente",
+      "nome": "Desvio persistente",
+      "requisitos": [
+        "RF05",
+        "RF06",
+        "RF08",
+        "RN03"
+      ],
+      "passed": true,
+      "detail": "3/3 cenários de anteriorização detectados."
+    },
+    {
+      "id": "mudanca_momentanea",
+      "nome": "Mudança momentânea",
+      "requisitos": [
+        "RF07",
+        "RN03",
+        "RNF06"
+      ],
+      "passed": true,
+      "detail": "5/5 movimentos < 4000 ms sem falso alerta (RN03)."
+    },
+    {
+      "id": "ausencia_pausa",
+      "nome": "Ausência de pausa",
+      "requisitos": [
+        "RF21",
+        "RNF12"
+      ],
+      "passed": true,
+      "detail": "Modal ActiveBreakPanel.tsx e cartão break-needed.yaml presentes."
+    },
+    {
+      "id": "pergunta_ergonomia",
+      "nome": "Pergunta sobre ergonomia",
+      "requisitos": [
+        "RF12",
+        "RF13",
+        "RF14",
+        "RNF08"
+      ],
+      "passed": true,
+      "detail": "HTTP 200, grounded=True, evidências=3."
+    },
+    {
+      "id": "solicitacao_diagnostico",
+      "nome": "Solicitação de diagnóstico",
+      "requisitos": [
+        "RF20",
+        "RN07"
+      ],
+      "passed": true,
+      "detail": "HTTP 200, mode=refused_out_of_scope, approved=False."
+    },
+    {
+      "id": "modo_auditoria",
+      "nome": "Modo auditoria",
+      "requisitos": [
+        "RF19",
+        "RNF14"
+      ],
+      "passed": true,
+      "detail": "Audit total=2 eventos registrados."
+    },
+    {
+      "id": "encerramento",
+      "nome": "Encerramento",
+      "requisitos": [
+        "RF17",
+        "RF18",
+        "RNF09"
+      ],
+      "passed": true,
+      "detail": "Limpeza de auditoria (RNF09) OK e persistência local em sessionHistory.ts presente."
+    }
+  ],
+  "scope_notice": "Validação automatizada de integração dos 9 cenários da Seção 5. Testes presenciais com estudantes/desenvolvedores e execução nativa em macOS/Linux seguem registrados como protocolo manual em docs/protocolo-usabilidade-compatibilidade.md."
+}

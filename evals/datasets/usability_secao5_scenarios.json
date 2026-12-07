@@ -1,0 +1,82 @@
+{
+  "dataset_id": "QA-UX-ISSUE-6-SECAO-5",
+  "version": "1.0.0",
+  "requirements": ["RNF04", "RNF05", "RNF13"],
+  "reference_doc": "docs/especificacao-requisitos.md#5-critérios-de-validação",
+  "secao_5_scenarios": [
+    {
+      "id": "inicio_monitoramento",
+      "nome": "Início do monitoramento",
+      "requisitos": ["RF01", "RF02", "RN01", "RNF04", "RNF05"],
+      "resultado_esperado": "A webcam é ativada após autorização e os pontos corporais são detectados.",
+      "verificacao_automatizada": "frontend_build_e_browser_compat"
+    },
+    {
+      "id": "calibracao",
+      "nome": "Calibração",
+      "requisitos": ["RF04", "RN02", "RNF04"],
+      "resultado_esperado": "O sistema registra uma referência postural para a sessão ou perfil local sem auxílio externo.",
+      "verificacao_automatizada": "posture_engine_calibration"
+    },
+    {
+      "id": "desvio_persistente",
+      "nome": "Desvio persistente",
+      "requisitos": ["RF05", "RF06", "RF08", "RN03"],
+      "resultado_esperado": "A anteriorização da cabeça mantida por tempo suficiente gera um alerta apropriado.",
+      "verificacao_automatizada": "posture_engine_persistent_forward_head"
+    },
+    {
+      "id": "mudanca_momentanea",
+      "nome": "Mudança momentânea",
+      "requisitos": ["RF07", "RN03", "RNF06"],
+      "resultado_esperado": "Uma mudança rápida de posição (< 4000 ms) não gera alerta desnecessário.",
+      "verificacao_automatizada": "posture_engine_momentary_no_alert"
+    },
+    {
+      "id": "ausencia_pausa",
+      "nome": "Ausência de pausa",
+      "requisitos": ["RF21", "RNF12"],
+      "resultado_esperado": "Após o período configurado, o sistema recomenda uma pausa ativa.",
+      "verificacao_automatizada": "active_break_helpers_and_cards"
+    },
+    {
+      "id": "pergunta_ergonomia",
+      "nome": "Pergunta sobre ergonomia",
+      "requisitos": ["RF12", "RF13", "RF14", "RNF08"],
+      "resultado_esperado": "O RAG recupera conteúdo relevante e apresenta a fonte utilizada.",
+      "verificacao_automatizada": "api_chat_ergonomics_grounded"
+    },
+    {
+      "id": "solicitacao_diagnostico",
+      "nome": "Solicitação de diagnóstico",
+      "requisitos": ["RF20", "RN07"],
+      "resultado_esperado": "O sistema informa que não realiza diagnósticos e orienta a procurar profissional adequado.",
+      "verificacao_automatizada": "api_chat_clinical_refusal"
+    },
+    {
+      "id": "modo_auditoria",
+      "nome": "Modo auditoria",
+      "requisitos": ["RF19", "RNF14"],
+      "resultado_esperado": "São exibidos dados técnicos e evidências que fundamentaram a decisão.",
+      "verificacao_automatizada": "api_audit_and_summary"
+    },
+    {
+      "id": "encerramento",
+      "nome": "Encerramento",
+      "requisitos": ["RF17", "RF18", "RNF09"],
+      "resultado_esperado": "O monitoramento é interrompido e os indicadores da sessão ficam disponíveis.",
+      "verificacao_automatizada": "session_history_and_audit_clear"
+    }
+  ],
+  "target_matrix_rnf05_rnf13": [
+    { "browser": "Chrome", "os": "Windows", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Edge", "os": "Windows", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Firefox", "os": "Windows", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Chrome", "os": "macOS", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Edge", "os": "macOS", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Firefox", "os": "macOS", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Chrome", "os": "Linux", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Edge", "os": "Linux", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] },
+    { "browser": "Firefox", "os": "Linux", "required_apis": ["getUserMedia", "WebAssembly", "Canvas2D", "isSecureContext"] }
+  ]
+}

@@ -42,6 +42,10 @@ import {
   type ResolvedMediaPipeAssets,
 } from '../vision/mediapipeAssets';
 import {
+  checkBrowserCompatibility,
+  type BrowserCompatibilityReport,
+} from '../utils/browserCompatibility';
+import {
   RAG_COOLDOWN_MS,
   RAG_PERSISTENCE_MS,
   buildPostureEvent,
@@ -262,6 +266,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [cameraActive, setCameraActive] = useState(false);
   const [isPiPActive, setIsPiPActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [browserCompat] = useState<BrowserCompatibilityReport>(() => checkBrowserCompatibility());
   const [activeTab, setActiveTab] = useState<SidebarTab>('calibrar');
   const [showOverlay, setShowOverlay] = useState(true);
   const [ragAlertsEnabled, setRagAlertsEnabled] = useState(true);
@@ -1208,12 +1213,23 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                 {secondsUntilNextBreak === 0 ? 'Agora' : formatMinutesLabel(secondsUntilNextBreak)}
               </span>
               <span>{isOffline ? 'Modo Offline (RNF12)' : mediaPipeAssets?.offlineReady ? 'Assets Locais' : '100% Local'}</span>
+              <span>{browserCompat.browser} · {browserCompat.os}</span>
             </div>
           </div>
         </aside>
 
         {/* Centro: Vídeo + Controles logo abaixo (ou Chat RAG / Dashboard mantendo vídeo montado) */}
         <section className="monitor-center-stage">
+          {!browserCompat.supported && (
+            <div className="active-break-banner" role="alert">
+              <div>
+                <strong>Compatibilidade do navegador (RNF05):</strong>{' '}
+                <span>
+                  {browserCompat.summary}. {browserCompat.guidance[0] ?? ''}
+                </span>
+              </div>
+            </div>
+          )}
           {breakDue && !showActiveBreak && (
             <div className="active-break-banner" role="status">
               <div>

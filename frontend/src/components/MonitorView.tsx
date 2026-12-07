@@ -396,6 +396,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
   const [calibStage, setCalibStage] = useState<'questionnaire' | 'camera'>('camera');
   const [questionIdx, setQuestionIdx] = useState(0);
   const [questionnaireSaved, setQuestionnaireSaved] = useState(false);
+  const [customBreakFreqOpen, setCustomBreakFreqOpen] = useState(false);
+  const [isPhotoDragOver, setIsPhotoDragOver] = useState(false);
   const [routineContext, setRoutineContext] = useState<RoutineContext>(
     () => loadRoutineContext().context,
   );
@@ -1117,6 +1119,36 @@ export function MonitorView({ onBack }: MonitorViewProps) {
       stopCamera();
     }
   }, [activeTab, cameraActive]);
+
+  // Atalho de setas (← / →) no questionário de calibração completa
+  useEffect(() => {
+    if (activeTab !== 'calibrar' || calibStage !== 'questionnaire' || questionnaireSaved) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (questionIdx < 4) {
+          setQuestionIdx((q) => Math.min(4, q + 1));
+        } else {
+          saveRoutineContext(routineContext);
+          try {
+            localStorage.setItem(COMPLETE_CALIB_DONE_KEY, 'true');
+          } catch {
+            // Ignora
+          }
+          setCompleteCalibDone(true);
+          setQuestionnaireSaved(true);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setQuestionIdx((q) => Math.max(0, q - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, calibStage, questionnaireSaved, questionIdx, routineContext]);
 
   // Ativa Miniatura PiP automaticamente ao sair da tela de monitoramento para outras abas do app
   useEffect(() => {
@@ -2262,7 +2294,7 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                   <div className="guided-break-overlay" role="region" aria-label="Pausa ativa guiada pela câmera">
                     <div className="guided-break-topbar">
                       <div className="guided-break-title-group">
-                        <span className="guided-break-pill">Pausa Guiada pela Câmera</span>
+                        <span className="guided-break-pill">Pausa Ativa</span>
                         <strong className="guided-break-timer">
                           {formatCountdown(guidedBreakRemainingSeconds)}
                         </strong>
@@ -2291,97 +2323,108 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                       </div>
                     </div>
 
-                    <div className="guided-break-milestones-row">
-                      {GUIDED_BREAK_MILESTONES.map((m, idx) => {
-                        const isDone = guidedBreakCompleted || idx < guidedBreakStepIdx;
-                        const isCurrent = !guidedBreakCompleted && idx === guidedBreakStepIdx;
-                        return (
-                          <div
-                            key={m.id}
-                            className={`guided-milestone-chip ${isDone ? 'done' : isCurrent ? 'current' : ''}`}
-                          >
-                            <span>{isDone ? '✓' : idx + 1}</span>
-                            <small>{m.title.replace(/^\d+\.\s*/, '')}</small>
-                          </div>
-                        );
-                      })}
+                    <div className="guided-break-hero" aria-live="polite">
+                      <span className="guided-break-hero-title">EM PAUSA</span>
+                      <p className="guided-break-hero-sub">
+                        {guidedBreakCompleted
+                          ? 'Todos os marcos cumpridos! Você já pode concluir a pausa.'
+                          : 'Cumpra os marcos abaixo na câmera para concluir sua pausa mais rápido.'}
+                      </p>
                     </div>
 
-                    <div className="guided-break-card">
-                      {guidedBreakCompleted ? (
-                        <div className="guided-break-card-main">
-                          <img
-                            src={stepHydrateImg}
-                            alt="Pausa concluída"
-                            className="guided-break-mascot"
-                          />
-                          <div className="guided-break-card-copy">
-                            <h3>Todos os marcos concluídos!</h3>
-                            <p>
-                              Você se levantou, alongou, hidratou-se e retornou alinhado. Clique
-                              abaixo para registrar a pausa.
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
+                    <div className="guided-break-bottom-dock">
+                      <div className="guided-break-milestones-row">
+                        {GUIDED_BREAK_MILESTONES.map((m, idx) => {
+                          const isDone = guidedBreakCompleted || idx < guidedBreakStepIdx;
+                          const isCurrent = !guidedBreakCompleted && idx === guidedBreakStepIdx;
+                          return (
+                            <div
+                              key={m.id}
+                              className={`guided-milestone-chip ${isDone ? 'done' : isCurrent ? 'current' : ''}`}
+                            >
+                              <span>{isDone ? '✓' : idx + 1}</span>
+                              <small>{m.title.replace(/^\d+\.\s*/, '')}</small>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="guided-break-card">
+                        {guidedBreakCompleted ? (
                           <div className="guided-break-card-main">
                             <img
-                              src={
-                                currentMilestone?.id === 'stand_up'
-                                  ? stepStandUpImg
-                                  : currentMilestone?.id === 'stretch'
-                                    ? stepMobilityImg
-                                    : currentMilestone?.id === 'hydrate'
-                                      ? stepHydrateImg
-                                      : stepEyeRestImg
-                              }
-                              alt={currentMilestone?.title ?? 'Marco da pausa'}
+                              src={stepHydrateImg}
+                              alt="Pausa concluída"
                               className="guided-break-mascot"
                             />
                             <div className="guided-break-card-copy">
-                              <h3>{currentMilestone?.title}</h3>
-                              <p>{currentMilestone?.instruction}</p>
+                              <h3>Todos os marcos concluídos!</h3>
+                              <p>
+                                Você se levantou, alongou, hidratou-se e retornou alinhado. Clique
+                                abaixo para registrar a pausa.
+                              </p>
                             </div>
                           </div>
-                          <div className="guided-break-validation-row">
-                            <span className="guided-break-hint">
-                              {guidedBreakStepProgress > 0
-                                ? `Câmera validando... ${guidedBreakStepProgress}%`
-                                : currentMilestone?.hint}
-                            </span>
-                            <div className="guided-break-progress-track">
-                              <div
-                                className="guided-break-progress-fill"
-                                style={{ width: `${guidedBreakStepProgress}%` }}
+                        ) : (
+                          <>
+                            <div className="guided-break-card-main">
+                              <img
+                                src={
+                                  currentMilestone?.id === 'stand_up'
+                                    ? stepStandUpImg
+                                    : currentMilestone?.id === 'stretch'
+                                      ? stepMobilityImg
+                                      : currentMilestone?.id === 'hydrate'
+                                        ? stepHydrateImg
+                                        : stepEyeRestImg
+                                }
+                                alt={currentMilestone?.title ?? 'Marco da pausa'}
+                                className="guided-break-mascot"
                               />
+                              <div className="guided-break-card-copy">
+                                <h3>{currentMilestone?.title}</h3>
+                                <p>{currentMilestone?.instruction}</p>
+                              </div>
                             </div>
-                          </div>
-                        </>
-                      )}
+                            <div className="guided-break-validation-row">
+                              <span className="guided-break-hint">
+                                {guidedBreakStepProgress > 0
+                                  ? `Câmera validando... ${guidedBreakStepProgress}%`
+                                  : currentMilestone?.hint}
+                              </span>
+                              <div className="guided-break-progress-track">
+                                <div
+                                  className="guided-break-progress-fill"
+                                  style={{ width: `${guidedBreakStepProgress}%` }}
+                                />
+                              </div>
+                            </div>
+                          </>
+                        )}
 
-                      <div className="guided-break-actions">
-                        {!guidedBreakCompleted && (
+                        <div className="guided-break-actions">
+                          {!guidedBreakCompleted && (
+                            <button
+                              type="button"
+                              className="btn-ink btn-white"
+                              onClick={advanceGuidedMilestone}
+                            >
+                              Pular marco →
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="btn-ink btn-white"
-                            onClick={advanceGuidedMilestone}
+                            className="btn-ink btn-coral"
+                            onClick={() =>
+                              handleCompleteActiveBreak(
+                                guidedBreakDurationMinutes,
+                                guidedBreakDurationMinutes * 60 - guidedBreakRemainingSeconds,
+                              )
+                            }
                           >
-                            Pular marco →
+                            ✓ Concluir Pausa
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn-ink btn-coral"
-                          onClick={() =>
-                            handleCompleteActiveBreak(
-                              guidedBreakDurationMinutes,
-                              guidedBreakDurationMinutes * 60 - guidedBreakRemainingSeconds,
-                            )
-                          }
-                        >
-                          ✓ Concluir Pausa
-                        </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2504,24 +2547,40 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                         </button>
                       </div>
 
-                      <div key={questionIdx} className="calib-wizard-body">
+                      <div key={questionIdx} className="calib-wizard-body calib-wizard-centered">
                         {questionIdx === 0 && (
                           <>
                             <h2>Quantas horas por dia você passa no computador?</h2>
                             <p>Isso ajuda o Guia RAG a ajustar recomendações de fadiga e pausas.</p>
-                            <input
-                              type="number"
-                              min={1}
-                              max={18}
-                              className="calib-wizard-input"
-                              value={routineContext.hoursPerDay}
-                              onChange={(e) =>
-                                setRoutineContext((prev) => ({
-                                  ...prev,
-                                  hoursPerDay: Math.max(1, Math.min(18, Number(e.target.value) || 1)),
-                                }))
-                              }
-                            />
+                            <div className="calib-hours-stepper" role="group" aria-label="Ajustar horas por dia">
+                              <button
+                                type="button"
+                                className="calib-stepper-btn"
+                                aria-label="Diminuir horas"
+                                onClick={() =>
+                                  setRoutineContext((prev) => ({
+                                    ...prev,
+                                    hoursPerDay: Math.max(1, prev.hoursPerDay - 1),
+                                  }))
+                                }
+                              >
+                                −
+                              </button>
+                              <span className="calib-hours-value">{routineContext.hoursPerDay} h</span>
+                              <button
+                                type="button"
+                                className="calib-stepper-btn"
+                                aria-label="Aumentar horas"
+                                onClick={() =>
+                                  setRoutineContext((prev) => ({
+                                    ...prev,
+                                    hoursPerDay: Math.min(18, prev.hoursPerDay + 1),
+                                  }))
+                                }
+                              >
+                                +
+                              </button>
+                            </div>
                           </>
                         )}
 
@@ -2549,31 +2608,95 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                         {questionIdx === 2 && (
                           <>
                             <h2>Com que frequência você faz pausas hoje?</h2>
-                            <p>Usaremos isso para sugerir pausas ativas compatíveis com sua rotina.</p>
-                            <input
-                              type="text"
-                              className="calib-wizard-input"
-                              value={routineContext.breakFrequency}
-                              placeholder="ex.: a cada 60 min"
-                              onChange={(e) =>
-                                setRoutineContext((prev) => ({
-                                  ...prev,
-                                  breakFrequency: e.target.value,
-                                }))
-                              }
-                            />
+                            <p>Selecione uma opção pronta ou escolha Outro para informar a sua.</p>
+                            <div className="calib-chip-group">
+                              {[
+                                'Raramente',
+                                'A cada 30 min',
+                                'A cada 60 min',
+                                'A cada 2 horas',
+                              ].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  className={`calib-choice-chip ${
+                                    !customBreakFreqOpen && routineContext.breakFrequency === preset
+                                      ? 'active'
+                                      : ''
+                                  }`}
+                                  onClick={() => {
+                                    setCustomBreakFreqOpen(false);
+                                    setRoutineContext((prev) => ({
+                                      ...prev,
+                                      breakFrequency: preset,
+                                    }));
+                                  }}
+                                >
+                                  {preset}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                className={`calib-choice-chip ${customBreakFreqOpen ? 'active' : ''}`}
+                                onClick={() => {
+                                  setCustomBreakFreqOpen(true);
+                                  setRoutineContext((prev) => ({
+                                    ...prev,
+                                    breakFrequency: '',
+                                  }));
+                                }}
+                              >
+                                Outro
+                              </button>
+                            </div>
+                            {customBreakFreqOpen && (
+                              <input
+                                type="text"
+                                className="calib-wizard-input"
+                                value={routineContext.breakFrequency}
+                                placeholder="Digite sua frequência de pausas..."
+                                onChange={(e) =>
+                                  setRoutineContext((prev) => ({
+                                    ...prev,
+                                    breakFrequency: e.target.value,
+                                  }))
+                                }
+                              />
+                            )}
                           </>
                         )}
 
                         {questionIdx === 3 && (
                           <>
-                            <h2>Alguma condição ou detalhe do seu local?</h2>
-                            <p>Opcional: ex. cadeira sem apoio de braço, mesa alta, pouca luz.</p>
+                            <h2>Você sente alguma dor ou desconforto ao trabalhar?</h2>
+                            <p>Opcional: marque onde incomoda ou descreva alguma condição do posto.</p>
+                            <div className="calib-chip-group">
+                              {[
+                                'Sem dores',
+                                'Pescoço / nuca',
+                                'Lombar / costas',
+                                'Ombros',
+                                'Punhos / mãos',
+                              ].map((item) => (
+                                <button
+                                  key={item}
+                                  type="button"
+                                  className={`calib-choice-chip ${
+                                    routineContext.notes === item ? 'active' : ''
+                                  }`}
+                                  onClick={() =>
+                                    setRoutineContext((prev) => ({ ...prev, notes: item }))
+                                  }
+                                >
+                                  {item}
+                                </button>
+                              ))}
+                            </div>
                             <input
                               type="text"
                               className="calib-wizard-input"
                               value={routineContext.notes}
-                              placeholder="ex.: cadeira baixa, monitor sem suporte..."
+                              placeholder="Descreva dor, desconforto ou detalhe do local..."
                               onChange={(e) =>
                                 setRoutineContext((prev) => ({ ...prev, notes: e.target.value }))
                               }
@@ -2585,29 +2708,51 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                           <>
                             <h2>Quer anexar uma foto do seu posto de trabalho?</h2>
                             <p>Opcional: fica salva apenas localmente para contextualizar seu setup.</p>
-                            <div className="calib-photo-row" style={{ marginTop: '0.5rem' }}>
-                              <label className="btn-ink btn-white monitor-back-btn" style={{ cursor: 'pointer' }}>
-                                <span>📷 {setupPhotoName ? setupPhotoName : 'Escolher foto do setup'}</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  style={{ display: 'none' }}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (!file) return;
-                                    setSetupPhotoName(file.name);
-                                    setSetupPhotoPreview(URL.createObjectURL(file));
-                                  }}
-                                />
-                              </label>
-                              {setupPhotoPreview && (
+                            <label
+                              className={`calib-dropzone-square ${isPhotoDragOver ? 'drag-over' : ''}`}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setIsPhotoDragOver(true);
+                              }}
+                              onDragLeave={() => setIsPhotoDragOver(false)}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                setIsPhotoDragOver(false);
+                                const file = e.dataTransfer.files?.[0];
+                                if (file && file.type.startsWith('image/')) {
+                                  setSetupPhotoName(file.name);
+                                  setSetupPhotoPreview(URL.createObjectURL(file));
+                                }
+                              }}
+                            >
+                              {setupPhotoPreview ? (
                                 <img
                                   src={setupPhotoPreview}
                                   alt="Prévia do posto de trabalho"
-                                  className="calib-photo-thumb"
+                                  className="calib-dropzone-preview"
                                 />
+                              ) : (
+                                <div className="calib-dropzone-empty">
+                                  <span className="calib-dropzone-icon">📷</span>
+                                  <strong>Arraste a foto aqui</strong>
+                                  <small>ou clique para escolher um arquivo</small>
+                                </div>
                               )}
-                            </div>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  setSetupPhotoName(file.name);
+                                  setSetupPhotoPreview(URL.createObjectURL(file));
+                                }}
+                              />
+                            </label>
+                            {setupPhotoName && (
+                              <small className="calib-dropzone-filename">{setupPhotoName}</small>
+                            )}
                           </>
                         )}
                       </div>
@@ -2621,6 +2766,8 @@ export function MonitorView({ onBack }: MonitorViewProps) {
                         >
                           ← Anterior
                         </button>
+
+                        <span className="calib-kbd-hint">Use ← e → para navegar</span>
 
                         {questionIdx < 4 ? (
                           <button

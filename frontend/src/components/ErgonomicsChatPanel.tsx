@@ -1,16 +1,16 @@
-import { type FormEvent, type KeyboardEvent, useState } from 'react';
-import { askErgonomicsChat } from '../services/chatApi';
+import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
+import ergoChatImg from '../../assets/img/ergo-chat.jpeg';
+import ergoPsicoImg from '../../assets/img/ergo-psico.jpeg';
+import { askErgonomicsChat, checkRagConnection } from '../services/chatApi';
 import '../styles/chat.css';
 import type { ChatResponse } from '../types/contracts';
 import {
-  DEFAULT_ROUTINE_CONTEXT,
   MAX_CHAT_QUESTION_CHARS,
   SUGGESTED_QUESTIONS,
-  type RoutineContext,
-  type WorkstationType,
   classifyChatOutcome,
   composeChatQuestion,
   formatEvidenceHeader,
+  loadRoutineContext,
 } from './ErgonomicsChatPanel.helpers';
 
 interface ChatMessageItem {
@@ -23,26 +23,42 @@ interface ChatMessageItem {
 }
 
 export function ErgonomicsChatPanel() {
-  const [routine, setRoutine] = useState<RoutineContext>(DEFAULT_ROUTINE_CONTEXT);
-  const [includeRoutine, setIncludeRoutine] = useState(true);
-  const [routineOpen, setRoutineOpen] = useState(true);
+  const [{ context: routine, configured: hasRoutine }] = useState(() =>
+    loadRoutineContext(),
+  );
+  const [ragStatus, setRagStatus] = useState<{
+    checked: boolean;
+    online: boolean;
+    indexedChunks: number;
+  }>({ checked: false, online: false, indexedChunks: 0 });
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
 
-  const submitQuestion = async (rawQuestion: string, overrideWithRoutine?: boolean) => {
+  useEffect(() => {
+    let active = true;
+    void checkRagConnection().then((res) => {
+      if (active) {
+        setRagStatus({ checked: true, ...res });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const submitQuestion = async (rawQuestion: string) => {
     const clean = rawQuestion.trim();
     if (!clean || loading) return;
 
-    const useRoutine = overrideWithRoutine ?? includeRoutine;
-    const finalQuestion = composeChatQuestion(clean, routine, useRoutine);
+    const finalQuestion = composeChatQuestion(clean, routine, hasRoutine);
     if (!finalQuestion) return;
 
     const userMsg: ChatMessageItem = {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       role: 'user',
       displayText: clean,
-      sentWithRoutine: useRoutine,
+      sentWithRoutine: hasRoutine,
     };
 
     setMessages((prev) => [...prev, userMsg]);
@@ -50,7 +66,8 @@ export function ErgonomicsChatPanel() {
     setLoading(true);
 
     try {
-      const response = await askErgonomicsChat({ question: finalQuestion, top_k: 3 });
+      const response = await askErgonomicsChat({ question: finalQuestion, top_k: 5 });
+      setRagStatus((prev) => ({ ...prev, checked: true, online: true }));
       setMessages((prev) => [
         ...prev,
         {
@@ -61,13 +78,14 @@ export function ErgonomicsChatPanel() {
         },
       ]);
     } catch {
+      setRagStatus((prev) => ({ ...prev, checked: true, online: false }));
       setMessages((prev) => [
         ...prev,
         {
           id: `e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           role: 'error',
           displayText:
-            'Não foi possível consultar o servidor RAG agora. Verifique se o backend está ativo — o monitoramento postural local continua funcionando normalmente.',
+            'Backend RAG offline no momento. Verifique se a API FastAPI está rodando na porta 8000.',
           retryQuestion: clean,
         },
       ]);
@@ -89,124 +107,49 @@ export function ErgonomicsChatPanel() {
   };
 
   return (
-    <section className="chat-rag-panel" aria-label="Consulta Ergonômica RAG">
-      <header className="chat-rag-header">
-        <div>
-          <h2>Consulta Ergonômica (RAG)</h2>
-          <p>
-            Orientações educativas fundamentadas na <strong>NR-17</strong> e{' '}
-            <strong>OMS 2020</strong>. Não realiza diagnósticos nem prescrições médicas
-            (RF20).
-          </p>
-        </div>
-        <span className="chat-scope-pill">Fontes literais obrigatórias</span>
-      </header>
-
-      <div className="chat-routine-card">
-        <div className="chat-routine-top">
-          <button
-            type="button"
-            className="chat-routine-toggle"
-            onClick={() => setRoutineOpen((v) => !v)}
+    <section className="chat-rag-panel" aria-label="Chat RAG">
+      <div className="chat-status-bar">
+        <div className="chat-header-pills">
+          {hasRoutine && (
+            <span className="chat-context-pill">Contexto da calibração ativo</span>
+          )}
+          <span
+            className={`chat-scope-pill ${ragStatus.checked && !ragStatus.online ? 'offline' : ''}`}
           >
-            <span>Sua rotina de trabalho</span>
-            <small>{routineOpen ? 'Ocultar ▲' : 'Editar ▼'}</small>
-          </button>
-          <label className="chat-routine-checkbox">
-            <input
-              type="checkbox"
-              checked={includeRoutine}
-              onChange={(e) => setIncludeRoutine(e.target.checked)}
-            />
-            <span>Incluir rotina na pergunta</span>
-          </label>
+            {!ragStatus.checked
+              ? 'Verificando RAG...'
+              : ragStatus.online
+                ? `● RAG Online (${ragStatus.indexedChunks} trechos)`
+                : '○ RAG Offline'}
+          </span>
         </div>
-
-        {routineOpen && (
-          <div className="chat-routine-grid">
-            <label>
-              <span>Horas/dia no PC</span>
-              <input
-                type="number"
-                min={1}
-                max={18}
-                value={routine.hoursPerDay}
-                onChange={(e) =>
-                  setRoutine((prev) => ({
-                    ...prev,
-                    hoursPerDay: Math.max(1, Math.min(18, Number(e.target.value) || 1)),
-                  }))
-                }
-              />
-            </label>
-
-            <label>
-              <span>Estação principal</span>
-              <select
-                value={routine.workstation}
-                onChange={(e) =>
-                  setRoutine((prev) => ({
-                    ...prev,
-                    workstation: e.target.value as WorkstationType,
-                  }))
-                }
-              >
-                <option value="notebook">Notebook</option>
-                <option value="monitor_externo">Monitor externo</option>
-                <option value="misto">Notebook + Monitor</option>
-              </select>
-            </label>
-
-            <label>
-              <span>Pausas atuais</span>
-              <input
-                type="text"
-                value={routine.breakFrequency}
-                placeholder="ex.: a cada 60 min"
-                onChange={(e) =>
-                  setRoutine((prev) => ({ ...prev, breakFrequency: e.target.value }))
-                }
-              />
-            </label>
-
-            <label className="chat-routine-notes">
-              <span>Detalhes do posto (opcional)</span>
-              <input
-                type="text"
-                value={routine.notes}
-                placeholder="ex.: cadeira sem apoio de braço, tela baixa..."
-                onChange={(e) =>
-                  setRoutine((prev) => ({ ...prev, notes: e.target.value }))
-                }
-              />
-            </label>
-          </div>
-        )}
-      </div>
-
-      <div className="chat-suggestions" aria-label="Perguntas sugeridas">
-        {SUGGESTED_QUESTIONS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            className="chat-suggestion-chip"
-            disabled={loading}
-            onClick={() => void submitQuestion(q)}
-          >
-            {q}
-          </button>
-        ))}
       </div>
 
       <div className="chat-messages-list" role="log" aria-live="polite">
         {messages.length === 0 ? (
           <div className="chat-empty-state">
-            <strong>Pergunte sobre ergonomia, mobiliário ou pausas ativas</strong>
+            <img
+              src={ergoPsicoImg}
+              alt="Mascote Guia Postural"
+              className="chat-empty-mascot"
+            />
+            <strong>Como posso ajudar na sua postura hoje?</strong>
             <p>
-              Exemplos válidos: altura do monitor, distância da tela, pausas em jornadas
-              sentado ou ajustes da cadeira. Solicitações clínicas ou de medicamentos são
-              recusadas com orientação segura.
+              Pergunte sobre altura da tela, posição da cadeira ou rotina de pausas.
             </p>
+            <div className="chat-suggestions" aria-label="Perguntas sugeridas">
+              {SUGGESTED_QUESTIONS.slice(0, 3).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className="chat-suggestion-chip"
+                  disabled={loading}
+                  onClick={() => void submitQuestion(q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           messages.map((msg) => {
@@ -214,11 +157,6 @@ export function ErgonomicsChatPanel() {
               return (
                 <article key={msg.id} className="chat-bubble chat-bubble-user">
                   <p>{msg.displayText}</p>
-                  {msg.sentWithRoutine && (
-                    <small className="chat-routine-tag">
-                      Enviado com contexto da rotina
-                    </small>
-                  )}
                 </article>
               );
             }
@@ -246,90 +184,92 @@ export function ErgonomicsChatPanel() {
 
             if (outcome === 'refused_clinical') {
               return (
-                <article key={msg.id} className="chat-bubble chat-bubble-refusal">
-                  <div className="chat-bubble-meta">
-                    <span className="chat-badge badge-refusal">
-                      Fora do escopo clínico · Recusa educativa
-                    </span>
-                    {resp.safety?.scope && (
-                      <small>Categoria: {resp.safety.scope}</small>
-                    )}
-                  </div>
-                  <p>{resp.answer}</p>
-                  {resp.safety?.reason && (
-                    <p className="chat-safety-reason">{resp.safety.reason}</p>
-                  )}
-                  {resp.safety?.requires_professional && (
-                    <div className="chat-professional-note">
-                      Procure um médico ou fisioterapeuta para avaliação clínica.
+                <div key={msg.id} className="chat-assistant-row">
+                  <img src={ergoChatImg} alt="ErgoAI" className="chat-reply-avatar" />
+                  <article className="chat-bubble chat-bubble-refusal">
+                    <div className="chat-bubble-meta">
+                      <span className="chat-badge badge-refusal">
+                        Fora do escopo clínico
+                      </span>
                     </div>
-                  )}
-                  <button
-                    type="button"
-                    className="chat-inline-btn"
-                    onClick={() =>
-                      setInput(
-                        'Como ajustar cadeira, monitor e pausas ativas para melhorar o conforto no computador?',
-                      )
-                    }
-                  >
-                    Reformular como dúvida de ergonomia
-                  </button>
-                </article>
+                    <p>{resp.answer}</p>
+                    {resp.safety?.requires_professional && (
+                      <div className="chat-professional-note">
+                        Procure um médico ou fisioterapeuta para avaliação clínica.
+                      </div>
+                    )}
+                  </article>
+                </div>
               );
             }
 
             if (outcome === 'insufficient_evidence') {
               return (
-                <article key={msg.id} className="chat-bubble chat-bubble-insufficient">
-                  <div className="chat-bubble-meta">
-                    <span className="chat-badge badge-insufficient">
-                      Evidência insuficiente na base oficial
-                    </span>
-                  </div>
-                  <p>{resp.answer}</p>
-                </article>
+                <div key={msg.id} className="chat-assistant-row">
+                  <img src={ergoChatImg} alt="ErgoAI" className="chat-reply-avatar" />
+                  <article className="chat-bubble chat-bubble-insufficient">
+                    <div className="chat-bubble-meta">
+                      <span className="chat-badge badge-insufficient">
+                        Evidência insuficiente na base oficial
+                      </span>
+                    </div>
+                    <p>{resp.answer}</p>
+                  </article>
+                </div>
               );
             }
 
             return (
-              <article key={msg.id} className="chat-bubble chat-bubble-assistant">
-                <div className="chat-bubble-meta">
-                  <span className="chat-badge badge-grounded">
-                    {resp.mode === 'rag_llm' ? 'RAG + LLM' : 'RAG Extrativo'}
-                  </span>
-                  <small>Confiança: {Math.round(resp.confidence * 100)}%</small>
-                </div>
-                <p className="chat-answer-text">{resp.answer}</p>
-
-                <details className="chat-evidence-details">
-                  <summary>
-                    Fontes e trechos oficiais ({resp.evidence.length})
-                  </summary>
-                  <div className="chat-evidence-list">
-                    {resp.evidence.map((ev, idx) => (
-                      <div
-                        key={`${ev.document_id}-${idx}`}
-                        className="chat-evidence-item"
-                      >
-                        <strong className="chat-evidence-source">
-                          {formatEvidenceHeader(ev)}
-                        </strong>
-                        <blockquote className="chat-evidence-quote">
-                          &ldquo;{ev.exact_quote}&rdquo;
-                        </blockquote>
-                      </div>
-                    ))}
+              <div key={msg.id} className="chat-assistant-row">
+                <img src={ergoChatImg} alt="ErgoAI" className="chat-reply-avatar" />
+                <article className="chat-bubble chat-bubble-assistant">
+                  <div className="chat-bubble-meta">
+                    <span className="chat-badge badge-grounded">
+                      {resp.mode === 'rag_llm' ? 'RAG + LLM' : 'RAG Extrativo'}
+                    </span>
+                    <small>Confiança: {Math.round(resp.confidence * 100)}%</small>
                   </div>
-                </details>
-              </article>
+                  <p className="chat-answer-text">{resp.answer}</p>
+
+                  <details className="chat-evidence-details">
+                    <summary>Fontes ({resp.evidence.length})</summary>
+                    <div className="chat-evidence-list">
+                      {resp.evidence.map((ev, idx) => (
+                        <div
+                          key={`${ev.document_id}-${idx}`}
+                          className="chat-evidence-item"
+                        >
+                          <strong className="chat-evidence-source">
+                            {formatEvidenceHeader(ev)}
+                          </strong>
+                          <blockquote className="chat-evidence-quote">
+                            &ldquo;{ev.exact_quote}&rdquo;
+                          </blockquote>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                </article>
+              </div>
             );
           })
         )}
 
         {loading && (
-          <div className="chat-bubble chat-bubble-loading">
-            Consultando base oficial (NR-17 e OMS 2020)...
+          <div className="chat-assistant-row">
+            <img
+              src={ergoChatImg}
+              alt="ErgoAI pensando"
+              className="chat-reply-avatar thinking"
+            />
+            <div className="chat-loading-pill">
+              <span className="typing-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span>Analisando sua pergunta...</span>
+            </div>
           </div>
         )}
       </div>
@@ -341,21 +281,16 @@ export function ErgonomicsChatPanel() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Descreva sua dúvida sobre ergonomia, postura no posto ou pausas..."
+          placeholder="Pergunte sobre postura, cadeira, monitor ou pausas..."
           disabled={loading}
         />
-        <div className="chat-input-actions">
-          <small>
-            {input.length}/{MAX_CHAT_QUESTION_CHARS}
-          </small>
-          <button
-            type="submit"
-            className="btn-ink btn-primary"
-            disabled={loading || !input.trim()}
-          >
-            {loading ? 'Consultando...' : 'Consultar RAG'}
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="btn-ink btn-primary chat-submit-btn"
+          disabled={loading || !input.trim()}
+        >
+          {loading ? 'Enviando...' : 'Perguntar'}
+        </button>
       </form>
     </section>
   );

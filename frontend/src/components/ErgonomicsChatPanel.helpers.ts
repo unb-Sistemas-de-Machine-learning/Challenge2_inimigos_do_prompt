@@ -16,6 +16,46 @@ export const DEFAULT_ROUTINE_CONTEXT: RoutineContext = {
   notes: '',
 };
 
+export const ROUTINE_STORAGE_KEY = 'ergoai_routine_context_v1';
+
+export function loadRoutineContext(): {
+  context: RoutineContext;
+  configured: boolean;
+} {
+  try {
+    const raw = localStorage.getItem(ROUTINE_STORAGE_KEY);
+    if (!raw) {
+      return { context: DEFAULT_ROUTINE_CONTEXT, configured: false };
+    }
+    const parsed = JSON.parse(raw) as Partial<RoutineContext>;
+    return {
+      context: {
+        hoursPerDay: typeof parsed.hoursPerDay === 'number' ? parsed.hoursPerDay : 8,
+        workstation:
+          parsed.workstation === 'monitor_externo' || parsed.workstation === 'misto'
+            ? parsed.workstation
+            : 'notebook',
+        breakFrequency:
+          typeof parsed.breakFrequency === 'string'
+            ? parsed.breakFrequency
+            : 'a cada 60 min',
+        notes: typeof parsed.notes === 'string' ? parsed.notes : '',
+      },
+      configured: true,
+    };
+  } catch {
+    return { context: DEFAULT_ROUTINE_CONTEXT, configured: false };
+  }
+}
+
+export function saveRoutineContext(context: RoutineContext): void {
+  try {
+    localStorage.setItem(ROUTINE_STORAGE_KEY, JSON.stringify(context));
+  } catch {
+    // Ignora indisponibilidade de storage
+  }
+}
+
 export const SUGGESTED_QUESTIONS: string[] = [
   'Qual a altura e distância ideais do monitor segundo a NR-17?',
   'Como organizar pausas ativas durante longos períodos sentado?',

@@ -2,6 +2,37 @@ import type { ChatRequest, ChatResponse } from '../types/contracts';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
+export async function checkRagConnection(): Promise<{
+  online: boolean;
+  indexedChunks: number;
+}> {
+  const controller = new AbortController();
+  const timerId = globalThis.setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/knowledge/status`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) return { online: false, indexedChunks: 0 };
+    const data = (await res.json()) as {
+      status?: string;
+      chroma_chunks?: number;
+      corpus_chunks?: number;
+    };
+    const count =
+      (typeof data.chroma_chunks === 'number' && data.chroma_chunks > 0
+        ? data.chroma_chunks
+        : data.corpus_chunks) ?? 0;
+    return {
+      online: true,
+      indexedChunks: count,
+    };
+  } catch {
+    return { online: false, indexedChunks: 0 };
+  } finally {
+    globalThis.clearTimeout(timerId);
+  }
+}
+
 export async function askErgonomicsChat(
   payload: ChatRequest,
   options?: { signal?: AbortSignal; timeoutMs?: number },

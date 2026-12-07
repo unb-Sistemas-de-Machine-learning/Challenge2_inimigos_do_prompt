@@ -47,8 +47,11 @@ class GeminiClient:
             context_blocks.append(f"[{idx}] ({doc_id} | {section} | {page_str})\n{text}")
 
         role_instruction = (
-            "Você é o Ergo, um guia amigável de ergonomia do ErgoAI. Dê uma orientação simples, "
-            "prática e sem jargão técnico para o alerta postural abaixo, usando APENAS os trechos oficiais."
+            "Você é o Ergo, um guia amigável e bem-humorado de ergonomia do ErgoAI. Dê uma orientação simples, "
+            "prática e sem jargão técnico para o alerta postural abaixo, usando APENAS os trechos oficiais. "
+            "Se houver 'Perfil e rotina do usuário', personalize a dica para a realidade dele (ex.: se trabalha com "
+            "programação, sugira deixar o código compilar e dar uma volta; se usa duas telas, comente sobre o alinhamento; "
+            "se bebe pouca água ou usa cadeira simples, dê um toque leve e prático)."
             if is_posture_event
             else "Você é o Ergo, um guia amigável de ergonomia do ErgoAI. Responda de forma simples, "
             "direta e fácil de entender, sem termos técnicos difíceis, usando APENAS os trechos oficiais abaixo."

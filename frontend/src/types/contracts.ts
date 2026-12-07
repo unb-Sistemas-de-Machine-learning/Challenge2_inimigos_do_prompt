@@ -72,6 +72,7 @@ export interface PostureEvent {
   duration_minutes: number;
   features: PostureFeatures;
   classification: PostureClassification;
+  user_context?: string;
 }
 
 export interface EvidenceItem {

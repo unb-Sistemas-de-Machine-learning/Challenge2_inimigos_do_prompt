@@ -27,6 +27,7 @@ class PostureEvent(BaseModel):
     duration_minutes: float = Field(default=0.0, ge=0.0)
     features: PostureFeatures
     classification: PostureClassification
+    user_context: str | None = None
 
 
 class EvidenceItem(BaseModel):

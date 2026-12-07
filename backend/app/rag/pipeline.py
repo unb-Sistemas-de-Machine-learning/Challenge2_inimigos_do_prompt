@@ -190,6 +190,8 @@ class RagPipeline:
             f"(confiança={event.classification.confidence:.2f}, "
             f"duração={event.duration_minutes:.1f} min, modo={event.camera_mode})."
         )
+        if event.user_context and event.user_context.strip():
+            event_summary += f" Perfil e rotina do usuário: {event.user_context.strip()}."
         llm_payload = [
             {
                 "document_id": c.document_id,

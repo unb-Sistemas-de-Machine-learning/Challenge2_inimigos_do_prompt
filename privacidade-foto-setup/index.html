@@ -1341,8 +1341,10 @@
 <strong>Requisitos relacionados:</strong> RF15, RF16, RNF02, RNF03, RNF09, RNF14 e <code>SPEC.md</code> (§9.2, §10, §13.4 e §14)<br />
 <strong>Status:</strong> Especificação técnica e operacional de <strong>funcionalidade planejada</strong> (controles obrigatórios antes de habilitar <code>POST /api/v1/setup/analyze</code>)</p>
 <blockquote>
-<p><strong>Aviso de funcionalidade planejada:</strong> esta política documenta os requisitos de privacidade e retenção zero para uma funcionalidade que <strong>ainda não está habilitada na aplicação atual</strong>. Hoje, o endpoint <code>POST /api/v1/setup/analyze</code> retorna <code>501 Not Implemented</code> e não existe fluxo de upload de foto no frontend; portanto, <strong>nenhuma imagem de setup é coletada, enviada ou processada</strong> pela aplicação no estado atual do repositório.</p>
+<p><strong>Estado atual:</strong> o painel <strong>Foto do posto de trabalho</strong> permite selecionar, mascarar e revisar a foto no navegador. O envio fica desabilitado por padrão e <code>POST /api/v1/setup/analyze</code> ainda retorna <code>501 Not Implemented</code>.</p>
 </blockquote>
+<p>O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa <code>multipart/form-data</code> com o campo <code>image</code> e o arquivo reencodificado <code>setup.jpg</code>. A interface lê <code>observations</code> e <code>limitations</code> de <code>SetupAnalysis</code> e aceita a lista opcional <code>adjustments</code> para o plano de ajustes.</p>
+<p>Habilite <code>VITE_SETUP_ANALYSIS_ENABLED=true</code> no build do frontend após confirmar o contrato com a API e verificar os critérios da seção 5.</p>
 <hr />
 <h2 id="1-escopo-requisitos-e-limites">1. Escopo, requisitos e limites<a class="headerlink" href="#1-escopo-requisitos-e-limites" title="Permanent link">&para;</a></h2>
 <p>Este documento define as regras de privacidade para o fluxo opcional de análise ergonômica por imagem do ambiente de trabalho (<code>POST /api/v1/setup/analyze</code>, descrito em <code>SPEC.md</code> §10 e <a href="../especificacao-requisitos/">Especificação de Requisitos</a>).</p>
@@ -1404,7 +1406,7 @@
 <p>O botão de envio só deve ser habilitado após o fluxo local abaixo:</p>
 <ol>
 <li><strong>Carregamento local sem envio automático:</strong> a imagem escolhida pelo usuário é carregada apenas na memória do navegador (<code>&lt;canvas&gt;</code>), sem upload automático ao selecionar o arquivo.</li>
-<li><strong>Remoção automática de EXIF no cliente:</strong> ao renderizar a imagem no <code>&lt;canvas&gt;</code> e re-encodificá-la antes do envio, todos os metadados EXIF/IPTC/XMP são descartados no dispositivo do usuário.</li>
+<li><strong>Remoção de metadados no cliente:</strong> o navegador reencodifica os pixels do <code>&lt;canvas&gt;</code> em JPEG. Antes do envio, o editor remove também os blocos JPEG de EXIF, XMP, IPTC e comentários que o encoder possa ter acrescentado.</li>
 <li><strong>Etapa de mascaramento:</strong> disponibilizar ao usuário a marcação de áreas sensíveis (rostos, monitores ligados, crachás, documentos e itens pessoais) aplicando tarja opaca sólida ou desfoque irreversível diretamente nos pixels do <code>&lt;canvas&gt;</code> antes da exportação (a estratégia exata — manual, automática para rostos ou híbrida — está registrada na seção 6).</li>
 <li><strong>Pré-visualização e confirmação explícita:</strong> exibir a imagem final já mascarada com confirmação explícita do usuário de que ela está pronta para envio sob retenção zero.</li>
 <li><strong>Envio sanitizado e limpeza local:</strong> enviar apenas o blob re-encodificado (com nome de arquivo genérico, ex. <code>setup.jpg</code>, sem o nome original do dispositivo), revogar imediatamente o <code>ObjectURL</code> (<code>URL.revokeObjectURL</code>) e limpar o <code>&lt;canvas&gt;</code> após o envio ou cancelamento.</li>

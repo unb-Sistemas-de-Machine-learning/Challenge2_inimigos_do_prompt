@@ -40,8 +40,40 @@ export function drawSetupPhoto(canvas: HTMLCanvasElement, photo: ImageBitmap, ma
   }
 }
 
-export function encodeSetupPhoto(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => {
+async function stripJpegMetadata(jpeg: Blob): Promise<Blob> {
+  const bytes = new Uint8Array(await jpeg.arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    throw new Error('JPEG inválido.');
+  }
+
+  const sections: Blob[] = [];
+  let start = 2;
+  let keepFrom = 0;
+  while (bytes[start] === 0xff && start + 1 < bytes.length) {
+    let markerOffset = start + 1;
+    while (bytes[markerOffset] === 0xff) markerOffset += 1;
+    const marker = bytes[markerOffset];
+    if (marker === 0xda) {
+      if (!sections.length) return jpeg;
+      return new Blob([...sections, jpeg.slice(keepFrom)], { type: 'image/jpeg' });
+    }
+
+    const length = bytes[markerOffset + 1] * 256 + bytes[markerOffset + 2];
+    const end = markerOffset + 1 + length;
+    if (!(length >= 2 && end <= bytes.length)) break;
+
+    // APP1 contém EXIF/XMP, APP13 contém IPTC e COM contém comentários livres.
+    if (marker === 0xe1 || marker === 0xed || marker === 0xfe) {
+      sections.push(jpeg.slice(keepFrom, start));
+      keepFrom = end;
+    }
+    start = end;
+  }
+  throw new Error('JPEG inválido.');
+}
+
+export async function encodeSetupPhoto(canvas: HTMLCanvasElement): Promise<Blob> {
+  const jpeg = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob || blob.type !== 'image/jpeg') {
         reject(new Error('Não foi possível preparar a foto.'));
@@ -50,4 +82,5 @@ export function encodeSetupPhoto(canvas: HTMLCanvasElement): Promise<Blob> {
       resolve(blob);
     }, 'image/jpeg', 0.9);
   });
+  return stripJpegMetadata(jpeg);
 }

@@ -65,7 +65,7 @@ Exibir um aviso curto e legível antes de o usuário selecionar ou tirar a foto:
 O botão de envio só deve ser habilitado após o fluxo local abaixo:
 
 1. **Carregamento local sem envio automático:** a imagem escolhida pelo usuário é carregada apenas na memória do navegador (`<canvas>`), sem upload automático ao selecionar o arquivo.
-2. **Remoção automática de EXIF no cliente:** ao renderizar a imagem no `<canvas>` e re-encodificá-la antes do envio, todos os metadados EXIF/IPTC/XMP são descartados no dispositivo do usuário.
+2. **Remoção de metadados no cliente:** o navegador reencodifica os pixels do `<canvas>` em JPEG. Antes do envio, o editor remove também os blocos JPEG de EXIF, XMP, IPTC e comentários que o encoder possa ter acrescentado.
 3. **Etapa de mascaramento:** disponibilizar ao usuário a marcação de áreas sensíveis (rostos, monitores ligados, crachás, documentos e itens pessoais) aplicando tarja opaca sólida ou desfoque irreversível diretamente nos pixels do `<canvas>` antes da exportação (a estratégia exata — manual, automática para rostos ou híbrida — está registrada na seção 6).
 4. **Pré-visualização e confirmação explícita:** exibir a imagem final já mascarada com confirmação explícita do usuário de que ela está pronta para envio sob retenção zero.
 5. **Envio sanitizado e limpeza local:** enviar apenas o blob re-encodificado (com nome de arquivo genérico, ex. `setup.jpg`, sem o nome original do dispositivo), revogar imediatamente o `ObjectURL` (`URL.revokeObjectURL`) e limpar o `<canvas>` após o envio ou cancelamento.

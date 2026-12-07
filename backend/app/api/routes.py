@@ -7,6 +7,7 @@ import unicodedata
 
 from fastapi import APIRouter, HTTPException, Request, status
 
+from app.agents.orchestrator import MultiAgentOrchestrator
 from app.core.config import CORPUS_CHUNKS_PATH, Settings
 from app.llm.client import GeminiClient
 from app.rag.pipeline import RagPipeline
@@ -14,11 +15,15 @@ from app.rag.retriever import HybridRetriever
 from app.schemas.contracts import (
     ChatRequest,
     ChatResponse,
+    ErgonomicPlanRequest,
+    ErgonomicPlanResponse,
     FeedbackRequest,
     KnowledgeStatusResponse,
     PostureEvent,
     RecommendationResponse,
     SafetyDecision,
+    SetupAnalyzeRequest,
+    SetupAnalyzeResponse,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["ergoai"])
@@ -224,13 +229,38 @@ def chat_ergonomics(payload: ChatRequest, request: Request) -> ChatResponse:
     return response
 
 
-@router.post("/setup/analyze", status_code=status.HTTP_501_NOT_IMPLEMENTED)
-def analyze_setup() -> dict[str, str]:
-    """Analisa imagem do posto de trabalho (sem persistir imagens)."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Análise multimodal de setup ainda não implementada.",
-    )
+def _resolve_orchestrator(request: Request) -> MultiAgentOrchestrator:
+    pipeline = _resolve_pipeline(request)
+    if _get_knowledge_retriever is not _DEFAULT_KNOWLEDGE_RETRIEVER_FN:
+        return MultiAgentOrchestrator(rag_pipeline=pipeline)
+    orchestrator = getattr(request.app.state, "orchestrator", None)
+    if orchestrator is None or orchestrator.rag_agent.rag_pipeline is not pipeline:
+        orchestrator = MultiAgentOrchestrator(rag_pipeline=pipeline)
+        request.app.state.orchestrator = orchestrator
+    return orchestrator
+
+
+@router.post("/setup/analyze", response_model=SetupAnalyzeResponse)
+def analyze_setup(payload: SetupAnalyzeRequest, request: Request) -> SetupAnalyzeResponse:
+    """Executa o fluxo multiagente (Visão -> RAG -> Planejador -> Crítico) sem reter imagens."""
+    orchestrator = _resolve_orchestrator(request)
+    try:
+        return orchestrator.analyze_setup_and_plan(payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/plan", response_model=ErgonomicPlanResponse)
+def create_ergonomic_plan(
+    payload: ErgonomicPlanRequest,
+    request: Request,
+) -> ErgonomicPlanResponse:
+    """Gera plano de ajustes ergonômicos e rotina de pausas via RAG + Planejador + Crítico."""
+    orchestrator = _resolve_orchestrator(request)
+    return orchestrator.build_ergonomic_plan(payload)
 
 
 @router.post("/feedback")

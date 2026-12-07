@@ -104,3 +104,71 @@ class RecommendationResponse(GroundedRecommendation):
 class FeedbackRequest(BaseModel):
     event_id: UUID
     feedback_type: Literal["helpful", "false_alert"]
+
+
+# ============================================================================
+# Contratos da Arquitetura Multiagente (Issue #9)
+# ============================================================================
+
+
+class UserRoutineContext(BaseModel):
+    work_hours_per_day: float = Field(default=8.0, ge=1.0, le=16.0)
+    break_interval_minutes: int = Field(default=45, ge=15, le=120)
+    equipment_type: Literal["notebook", "external_monitor", "dual_monitor"] = "notebook"
+    dominant_deviations: list[str] = Field(default_factory=list)
+    user_notes: str | None = Field(default=None, max_length=1000)
+
+
+class SetupAnalyzeRequest(BaseModel):
+    image_base64: str | None = Field(default=None, max_length=8_000_000)
+    image_mime_type: Literal["image/jpeg", "image/png", "image/webp"] = "image/jpeg"
+    routine: UserRoutineContext = Field(default_factory=UserRoutineContext)
+    manual_cues: list[str] = Field(default_factory=list)
+
+
+class PlanActionItem(BaseModel):
+    priority: Literal["alta", "media", "baixa"]
+    category: str
+    action: str
+    rationale: str
+    requires_confirmation: bool = False
+
+
+class BreakSchedule(BaseModel):
+    interval_minutes: int = Field(ge=15, le=120)
+    break_duration_minutes: int = Field(ge=2, le=10)
+    daily_breaks_target: int = Field(ge=1, le=20)
+    guidance: str
+
+
+class AgentTraceStep(BaseModel):
+    agent: Literal["vision", "rag", "planner", "safety_critic"]
+    status: Literal["ok", "fallback", "blocked"]
+    latency_ms: float = Field(ge=0.0)
+    summary: str
+
+
+class ErgonomicPlanRequest(BaseModel):
+    routine: UserRoutineContext = Field(default_factory=UserRoutineContext)
+    question: str | None = Field(default=None, max_length=1500)
+    observations: list[SetupObservation] = Field(default_factory=list)
+    top_k: int = Field(default=3, ge=1, le=10)
+
+
+class ErgonomicPlanResponse(BaseModel):
+    plan_id: UUID
+    mode: Literal["multiagent_grounded", "multiagent_fallback", "refused_out_of_scope"]
+    actions: list[PlanActionItem] = Field(default_factory=list)
+    break_schedule: BreakSchedule | None = None
+    evidence: list[EvidenceItem] = Field(default_factory=list)
+    safety: SafetyDecision
+    agent_trace: list[AgentTraceStep] = Field(default_factory=list)
+
+
+class SetupAnalyzeResponse(BaseModel):
+    analysis: SetupAnalysis
+    plan: ErgonomicPlanResponse
+    evidence: list[EvidenceItem] = Field(default_factory=list)
+    safety: SafetyDecision
+    agent_trace: list[AgentTraceStep] = Field(default_factory=list)
+    image_retained: bool = False

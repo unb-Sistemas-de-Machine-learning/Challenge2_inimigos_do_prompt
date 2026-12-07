@@ -2,9 +2,11 @@
 
 **Escopo:** Frente 3 — Visão Computacional & Análise Multimodal (Issue #5)  
 **Requisitos relacionados:** RF15, RF16, RNF02, RNF03, RNF09, RNF14 e `SPEC.md` (§9.2, §10, §13.4 e §14)  
-**Status:** Especificação técnica e operacional de **funcionalidade planejada** (controles obrigatórios antes de habilitar `POST /api/v1/setup/analyze`)
+**Status:** Backend implementado (Issues #9 e #12); integração com o frontend pendente (ver *Estado atual*)
 
-> **Estado atual:** o painel **Foto do posto de trabalho** permite selecionar, mascarar e revisar a foto no navegador. O envio fica desabilitado por padrão e `POST /api/v1/setup/analyze` ainda retorna `501 Not Implemented`.
+> **Estado atual:** o painel **Foto do posto de trabalho** permite selecionar, mascarar e revisar a foto no navegador, com o envio desabilitado por padrão. No backend, `POST /api/v1/setup/analyze` executa o fluxo multiagente (Visão → RAG → Planejador → Crítico) com os controles de backend da seção 5: a imagem chega como `image_base64` no corpo JSON (lido em memória, sem arquivo temporário), o Agente de Visão confere o formato pelos *magic bytes* (JPEG, PNG ou WebP, até 5 MB), remove EXIF/XMP/IPTC antes do modelo multimodal e descarta o buffer em `try/finally`; as respostas usam `Cache-Control: no-store`.
+>
+> **Pendência de integração:** o adaptador do frontend descrito abaixo envia `multipart/form-data` e espera `SetupAnalysis` diretamente, enquanto a API recebe JSON com `image_base64` e devolve `SetupAnalyzeResponse` (análise + plano + evidências). Alinhe o contrato antes de habilitar `VITE_SETUP_ANALYSIS_ENABLED`.
 
 O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa `multipart/form-data` com o campo `image` e o arquivo reencodificado `setup.jpg`. A interface lê `observations` e `limitations` de `SetupAnalysis` e aceita a lista opcional `adjustments` para o plano de ajustes.
 
@@ -97,16 +99,16 @@ A funcionalidade de análise da foto do setup só pode ser habilitada após todo
 - [ ] Nenhuma imagem (original ou mascarada) é gravada em `localStorage`, `IndexedDB` ou Cache Storage, e `ObjectURL` / buffers de `<canvas>` são liberados ao concluir ou cancelar.
 
 ### Backend (`POST /api/v1/setup/analyze`)
-- [ ] O endpoint lê o upload estritamente em memória, sem gravar arquivos em disco ou em diretórios temporários.
-- [ ] O backend executa validação de formato/tamanho e remoção defensiva de metadados EXIF antes de chamar o modelo multimodal.
-- [ ] O descarte das referências em memória ocorre em bloco `try/finally`, inclusive quando a inferência falha ou excede o timeout.
-- [ ] As respostas incluem `Cache-Control: no-store` e, em produção, o endpoint exige HTTPS (RNF03).
-- [ ] Os logs gerados durante requisições válidas e com erro não contêm bytes de imagem, base64, EXIF ou nome original do arquivo.
+- [x] O endpoint lê o upload estritamente em memória, sem gravar arquivos em disco ou em diretórios temporários.
+- [x] O backend executa validação de formato/tamanho e remoção defensiva de metadados EXIF antes de chamar o modelo multimodal.
+- [x] O descarte das referências em memória ocorre em bloco `try/finally`, inclusive quando a inferência falha ou excede o timeout.
+- [ ] As respostas incluem `Cache-Control: no-store` *(implementado)* e, em produção, o endpoint exige HTTPS (RNF03) *(depende da infraestrutura de deploy)*.
+- [x] Os logs gerados durante requisições válidas e com erro não contêm bytes de imagem, base64, EXIF ou nome original do arquivo.
 
 ### IA / MLOps
 - [ ] A política de retenção e não uso para treino do provedor multimodal escolhido está documentada antes do uso em ambiente integrado.
 - [ ] A ferramenta de observabilidade configurada não captura nem armazena anexos/payloads de imagem nos traces.
-- [ ] Existe teste automatizado de privacidade para `/api/v1/setup/analyze` verificando que: (a) nenhum arquivo residual é criado em disco durante a execução, (b) metadados EXIF são descartados e (c) os logs capturados não contêm base64 nem dados pessoais da imagem.
+- [x] Existe teste automatizado de privacidade para `/api/v1/setup/analyze` verificando que: (a) nenhum arquivo residual é criado em disco durante a execução, (b) metadados EXIF são descartados e (c) os logs capturados não contêm base64 nem dados pessoais da imagem.
 
 ---
 

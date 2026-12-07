@@ -1,10 +1,12 @@
-"""Cliente LLM (Google Gemini) para geração fundamentada no RAG."""
+"""Cliente LLM (Google Gemini) para geração fundamentada no RAG e análise multimodal."""
 
 from __future__ import annotations
 
 import logging
 import time
 from collections.abc import Sequence
+
+from pydantic import BaseModel
 
 from app.observability.audit import get_audit_store
 
@@ -74,31 +76,74 @@ class GeminiClient:
                 model=self.model,
                 contents=prompt,
             )
-            latency_ms = (time.perf_counter() - started) * 1000
-            usage = getattr(response, "usage_metadata", None)
-            prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
-            completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
-            total_tokens = int(getattr(usage, "total_token_count", 0) or 0)
-            if total_tokens == 0 and (prompt_tokens or completion_tokens):
-                total_tokens = prompt_tokens + completion_tokens
-
-            get_audit_store().record_llm_call(
-                model=self.model,
-                latency_ms=latency_ms,
-                success=True,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
-            )
+            self._record_success(response, started)
             text = getattr(response, "text", None)
             return text.strip() if isinstance(text, str) and text.strip() else None
         except Exception as exc:  # noqa: BLE001 - fallback extrativo garante disponibilidade sem LLM
-            latency_ms = (time.perf_counter() - started) * 1000
-            get_audit_store().record_llm_call(
-                model=self.model,
-                latency_ms=latency_ms,
-                success=False,
-                error_type=type(exc).__name__,
-            )
+            self._record_failure(exc, started)
             logger.warning("Falha ao chamar Gemini API (%s); usando fallback extrativo.", exc)
             return None
+
+    def generate_structured_from_image(
+        self,
+        prompt: str,
+        image_bytes: bytes,
+        mime_type: str,
+        response_schema: type[BaseModel],
+    ) -> str | None:
+        """Envia uma imagem já sanitizada ao modelo multimodal e retorna o JSON gerado.
+
+        A imagem trafega apenas em memória; nem os bytes nem o prompt são registrados em log.
+        Retorna `None` sem chave de API ou em caso de falha.
+        """
+        if not self.is_configured or not image_bytes:
+            return None
+
+        started = time.perf_counter()
+        try:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=self.api_key)
+            response = client.models.generate_content(
+                model=self.model,
+                contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=response_schema,
+                    temperature=0.1,
+                ),
+            )
+            self._record_success(response, started)
+            text = getattr(response, "text", None)
+            return text.strip() if isinstance(text, str) and text.strip() else None
+        except Exception as exc:  # noqa: BLE001 - agente de visão degrada para análise indisponível
+            self._record_failure(exc, started)
+            logger.warning("Falha na análise multimodal (%s).", type(exc).__name__)
+            return None
+
+    def _record_success(self, response: object, started: float) -> None:
+        latency_ms = (time.perf_counter() - started) * 1000
+        usage = getattr(response, "usage_metadata", None)
+        prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+        completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+        total_tokens = int(getattr(usage, "total_token_count", 0) or 0)
+        if total_tokens == 0 and (prompt_tokens or completion_tokens):
+            total_tokens = prompt_tokens + completion_tokens
+
+        get_audit_store().record_llm_call(
+            model=self.model,
+            latency_ms=latency_ms,
+            success=True,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+        )
+
+    def _record_failure(self, exc: Exception, started: float) -> None:
+        get_audit_store().record_llm_call(
+            model=self.model,
+            latency_ms=(time.perf_counter() - started) * 1000,
+            success=False,
+            error_type=type(exc).__name__,
+        )

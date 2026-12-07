@@ -439,6 +439,7 @@ export class PostureComparator {
   private singleActiveAlert: boolean;
   private lastAlertEndedAtMs: number | null = null;
   private toleranceFactor: number;
+  private thresholdScale: number;
   private prolongedAbsenceMs: number;
   private profileId: CalibrationProfileId;
   private calibration: CalibrationData | null = null;
@@ -454,6 +455,7 @@ export class PostureComparator {
     alertCooldownMs?: number;
     singleActiveAlert?: boolean;
     toleranceFactor?: number;
+    thresholdScale?: number;
     prolongedAbsenceMs?: number;
     profileId?: CalibrationProfileId;
   }) {
@@ -463,6 +465,7 @@ export class PostureComparator {
     this.alertCooldownMs = options?.alertCooldownMs ?? 0;
     this.singleActiveAlert = options?.singleActiveAlert ?? this.alertCooldownMs > 0;
     this.toleranceFactor = options?.toleranceFactor ?? 1.0;
+    this.thresholdScale = options?.thresholdScale ?? 1.0;
     this.prolongedAbsenceMs = options?.prolongedAbsenceMs ?? DEFAULT_PROLONGED_ABSENCE_MS;
     this.profileId = options?.profileId ?? 'notebook';
     this.deviationStates = this.createInitialStates();
@@ -696,7 +699,7 @@ export class PostureComparator {
       const cfg = BASE_THRESHOLDS[type];
       const value = measuredValues[type];
       const profileMult = profileMultipliers[type] ?? 1.0;
-      const thresholdOn = cfg.thresholdOn * this.toleranceFactor * profileMult;
+      const thresholdOn = cfg.thresholdOn * this.thresholdScale * this.toleranceFactor * profileMult;
       const thresholdOff = thresholdOn * cfg.hysteresisRatio;
       ratios[type] = value / thresholdOn;
       const state = this.deviationStates[type];

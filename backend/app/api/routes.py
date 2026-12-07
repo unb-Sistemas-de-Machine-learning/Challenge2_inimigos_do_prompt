@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
+from app.agents.image_sanitizer import ImageValidationError
 from app.agents.orchestrator import MultiAgentOrchestrator
 from app.core.config import CORPUS_CHUNKS_PATH, Settings
 from app.llm.client import GeminiClient
@@ -27,6 +28,8 @@ from app.schemas.contracts import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["ergoai"])
+
+_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
 
 _CONDITIONS_PATTERN = (
     r"(hernia|tendinite|tenossinovite|bursite|escoliose|lordose|cifose|artrose|artrite|"
@@ -241,15 +244,31 @@ def _resolve_orchestrator(request: Request) -> MultiAgentOrchestrator:
 
 
 @router.post("/setup/analyze", response_model=SetupAnalyzeResponse)
-def analyze_setup(payload: SetupAnalyzeRequest, request: Request) -> SetupAnalyzeResponse:
-    """Executa o fluxo multiagente (Visão -> RAG -> Planejador -> Crítico) sem reter imagens."""
+def analyze_setup(
+    payload: SetupAnalyzeRequest,
+    request: Request,
+    response: Response,
+) -> SetupAnalyzeResponse:
+    """Executa o fluxo multiagente (Visão -> RAG -> Planejador -> Crítico) sem reter imagens.
+
+    A imagem chega em base64 no corpo JSON (lido inteiro em memória, sem arquivo temporário),
+    é sanitizada pelo Agente de Visão e descartada; respostas e erros não são cacheados.
+    """
+    response.headers.update(_NO_STORE_HEADERS)
     orchestrator = _resolve_orchestrator(request)
     try:
         return orchestrator.analyze_setup_and_plan(payload)
+    except ImageValidationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+            headers=_NO_STORE_HEADERS,
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
+            headers=_NO_STORE_HEADERS,
         ) from exc
 
 

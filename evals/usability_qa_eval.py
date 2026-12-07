@@ -38,14 +38,18 @@ def _check_posture_scenarios() -> dict[str, dict[str, Any]]:
         cwd=str(REPO_ROOT),
     )
     payload = json.loads(proc.stdout)
-    results = payload.get("results", [])
+    results = payload.get("resultados", [])
 
-    fh_cases = [r for r in results if r.get("expected_label") == "FORWARD_HEAD"]
-    momentary_cases = [r for r in results if "momentaneo" in str(r.get("id", ""))]
+    fh_cases = [r for r in results if r.get("rotulo_esperado") == "FORWARD_HEAD"]
+    momentary_cases = [
+        r
+        for r in results
+        if r.get("categoria") == "movimento_momentaneo" or "momentaneo" in str(r.get("id", ""))
+    ]
 
-    calibracao_ok = len(results) > 0 and all(r.get("frames_count", 0) > 0 for r in results)
-    desvio_ok = len(fh_cases) > 0 and all("FORWARD_HEAD" in r.get("predicted_alerts", []) for r in fh_cases)
-    momentaneo_ok = len(momentary_cases) > 0 and all(len(r.get("predicted_alerts", [])) == 0 for r in momentary_cases)
+    calibracao_ok = len(results) > 0 and all(bool(r.get("calibration_ok")) for r in results)
+    desvio_ok = len(fh_cases) > 0 and all("FORWARD_HEAD" in r.get("alerts_triggered", []) for r in fh_cases)
+    momentaneo_ok = len(momentary_cases) > 0 and all(len(r.get("alerts_triggered", [])) == 0 for r in momentary_cases)
 
     return {
         "calibracao": {

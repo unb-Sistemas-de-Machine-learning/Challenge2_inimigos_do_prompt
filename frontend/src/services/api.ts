@@ -4,6 +4,7 @@ import type {
   KnowledgeStatusResponse,
   PostureEvent,
   RecommendationResponse,
+  SetupAnalysis,
 } from '../types/contracts';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
@@ -87,4 +88,32 @@ export async function submitFeedback(
     },
     options?.timeoutMs ?? 5000,
   );
+}
+
+function isSetupAnalysis(value: unknown): value is SetupAnalysis {
+  if (!value || typeof value !== 'object') return false;
+  const result = value as Partial<SetupAnalysis>;
+  return typeof result.analysis_id === 'string'
+    && Array.isArray(result.observations)
+    && result.observations.every((item) => item && typeof item.category === 'string'
+      && typeof item.description === 'string'
+      && typeof item.confidence === 'number'
+      && Number.isFinite(item.confidence) && item.confidence >= 0 && item.confidence <= 1
+      && typeof item.requires_confirmation === 'boolean')
+    && Array.isArray(result.limitations)
+    && result.limitations.every((item) => typeof item === 'string')
+    && (result.adjustments === undefined || (Array.isArray(result.adjustments)
+      && result.adjustments.every((item) => typeof item === 'string')));
+}
+
+export async function analyzeSetupPhoto(photo: Blob, signal: AbortSignal): Promise<SetupAnalysis> {
+  const body = new FormData();
+  body.append('image', photo, 'setup.jpg');
+  const result = await fetchJsonWithTimeout<unknown>(
+    `${API_BASE_URL}/api/v1/setup/analyze`,
+    { method: 'POST', body, signal, cache: 'no-store' },
+    30_000,
+  );
+  if (!isSetupAnalysis(result)) throw new Error('Resposta de análise inválida.');
+  return result;
 }

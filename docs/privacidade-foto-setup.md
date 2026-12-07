@@ -4,7 +4,11 @@
 **Requisitos relacionados:** RF15, RF16, RNF02, RNF03, RNF09, RNF14 e `SPEC.md` (§9.2, §10, §13.4 e §14)  
 **Status:** Especificação técnica e operacional de **funcionalidade planejada** (controles obrigatórios antes de habilitar `POST /api/v1/setup/analyze`)
 
-> **Aviso de funcionalidade planejada:** esta política documenta os requisitos de privacidade e retenção zero para uma funcionalidade que **ainda não está habilitada na aplicação atual**. Hoje, o endpoint `POST /api/v1/setup/analyze` retorna `501 Not Implemented` e não existe fluxo de upload de foto no frontend; portanto, **nenhuma imagem de setup é coletada, enviada ou processada** pela aplicação no estado atual do repositório.
+> **Estado atual:** o painel **Foto do posto de trabalho** permite selecionar, mascarar e revisar a foto no navegador. O envio fica desabilitado por padrão e `POST /api/v1/setup/analyze` ainda retorna `501 Not Implemented`.
+
+O editor aceita JPG, PNG e WebP de até 10 MB. A prévia e a exportação são limitadas a 1.600 pixels na maior dimensão. Para um ambiente de integração, o adaptador do frontend usa `multipart/form-data` com o campo `image` e o arquivo reencodificado `setup.jpg`. A interface lê `observations` e `limitations` de `SetupAnalysis` e aceita a lista opcional `adjustments` para o plano de ajustes.
+
+Habilite `VITE_SETUP_ANALYSIS_ENABLED=true` no build do frontend após confirmar o contrato com a API e verificar os critérios da seção 5.
 
 ---
 

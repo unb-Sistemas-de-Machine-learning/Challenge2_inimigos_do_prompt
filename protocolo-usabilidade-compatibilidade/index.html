@@ -1122,7 +1122,7 @@
 <h2 id="1-mecanismo-em-producao-browsercompatibilityts-monitorviewtsx">1. Mecanismo em Produção (<code>browserCompatibility.ts</code> + <code>MonitorView.tsx</code>)<a class="headerlink" href="#1-mecanismo-em-producao-browsercompatibilityts-monitorviewtsx" title="Permanent link">&para;</a></h2>
 <p>Para cumprir <code>RNF04</code>, <code>RNF05</code> e <code>RNF13</code> diretamente na interface web:</p>
 <ul>
-<li><a href="../frontend/src/utils/browserCompatibility.ts"><code>frontend/src/utils/browserCompatibility.ts</code></a> detecta navegador (<code>Chrome</code>, <code>Edge</code>, <code>Firefox</code>, <code>Safari</code>), sistema operacional (<code>Windows</code>, <code>macOS</code>, <code>Linux</code>) e valida as APIs obrigatórias:</li>
+<li><code>frontend/src/utils/browserCompatibility.ts</code> detecta navegador (<code>Chrome</code>, <code>Edge</code>, <code>Firefox</code>, <code>Safari</code>), sistema operacional (<code>Windows</code>, <code>macOS</code>, <code>Linux</code>) e valida as APIs obrigatórias:</li>
 <li>Contexto seguro (<code>window.isSecureContext</code>: HTTPS ou <code>localhost</code>)</li>
 <li><code>navigator.mediaDevices.getUserMedia</code></li>
 <li><code>WebAssembly</code> (MediaPipe Pose Landmarker local)</li>

@@ -5,8 +5,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api import routes
 from app.api.audit_routes import router as audit_router
@@ -47,6 +50,20 @@ app.add_middleware(
 app.add_middleware(ObservabilityMiddleware)
 app.include_router(routes.router)
 app.include_router(audit_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    if request.scope.get("endpoint") is routes.analyze_setup:
+        # A resposta padrão de validação ecoa o campo inválido, que pode conter a foto.
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Dados inválidos para análise da foto do posto de trabalho."},
+            headers=routes.SETUP_NO_STORE_HEADERS,
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.get("/health", tags=["health"])

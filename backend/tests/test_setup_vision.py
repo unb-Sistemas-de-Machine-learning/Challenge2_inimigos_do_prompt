@@ -372,6 +372,31 @@ def test_endpoint_rejeita_imagem_acima_de_5mb_com_413(fake_gemini: _FakeGemini) 
     assert fake_gemini.received == []
 
 
+@pytest.mark.parametrize("root_path", ["", "/ergoai"])
+def test_validacao_do_endpoint_oculta_dados_da_foto_e_desativa_cache(
+    fake_gemini: _FakeGemini, root_path: str,
+) -> None:
+    path = f"{root_path}/api/v1/setup/analyze"
+    with TestClient(app, root_path=root_path) as client:
+        responses = [
+            client.post(path, json={"image_base64": {"valor": "conteudo_sintetico"}}),
+            client.post(
+                path, files={"image": ("origem.jpg", _make_jpeg_with_metadata(), "image/jpeg")}
+            ),
+            client.post(
+                path,
+                content=b'{"image_base64":"conteudo_sintetico",}',
+                headers={"Content-Type": "application/json"},
+            ),
+        ]
+
+    for response in responses:
+        assert response.status_code == 422
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"detail": "Dados inválidos para análise da foto do posto de trabalho."}
+    assert fake_gemini.received == []
+
+
 def test_endpoint_nao_cria_arquivos_nem_registra_imagem_em_log(
     fake_gemini: _FakeGemini,
     monkeypatch: pytest.MonkeyPatch,

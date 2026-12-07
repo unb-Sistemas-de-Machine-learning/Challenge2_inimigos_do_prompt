@@ -31,16 +31,30 @@ afterEach(() => {
 });
 
 describe('análise de foto do posto de trabalho', () => {
-  it('envia apenas o JPEG preparado sob nome genérico e interpreta as ressalvas', async () => {
+  it('envia o JPEG preparado como base64 e interpreta o plano e as ressalvas', async () => {
     const result = {
-      analysis_id: '11111111-1111-4111-8111-111111111111',
-      observations: [],
-      limitations: ['A foto não permite medir distâncias.'],
-      adjustments: ['Confira a altura do monitor.'],
+      analysis: {
+        analysis_id: '11111111-1111-4111-8111-111111111111',
+        observations: [],
+        limitations: ['A foto não permite medir distâncias.'],
+      },
+      plan: { actions: [{
+        category: 'monitor',
+        priority: 'alta',
+        action: 'Confira a altura do monitor.',
+        rationale: 'Verifique a linha de visão.',
+        requires_confirmation: true,
+      }] },
+      safety: { approved: true, reason: 'Ajustes dentro do escopo.' },
     };
     const fetchMock = vi.fn().mockResolvedValue(Response.json(result));
     vi.stubGlobal('fetch', fetchMock);
-    const photo = new Blob(['JPEG preparado'], { type: 'image/jpeg' });
+    const jpegBytes = new Uint8Array(70_000);
+    jpegBytes[0] = 255;
+    jpegBytes[32_767] = 128;
+    jpegBytes[32_768] = 129;
+    jpegBytes[69_999] = 254;
+    const photo = new Blob([jpegBytes], { type: 'image/jpeg' });
 
     await expect(analyzeSetupPhoto(photo, new AbortController().signal)).resolves.toEqual(result);
 
@@ -48,11 +62,14 @@ describe('análise de foto do posto de trabalho', () => {
     expect(url).toMatch(/\/api\/v1\/setup\/analyze$/);
     expect(request.method).toBe('POST');
     expect(request.cache).toBe('no-store');
-    expect([...request.body.keys()]).toEqual(['image']);
-    const file = request.body.get('image');
-    expect(file.name).toBe('setup.jpg');
-    expect(file.type).toBe(photo.type);
-    expect(await file.text()).toBe(await photo.text());
+    expect(request.headers).toEqual({
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    });
+    const body = JSON.parse(request.body);
+    expect(Object.keys(body)).toEqual(['image_base64', 'image_mime_type']);
+    expect(body.image_mime_type).toBe('image/jpeg');
+    expect(Uint8Array.from(atob(body.image_base64), (byte) => byte.charCodeAt(0))).toEqual(jpegBytes);
   });
 
   it('rejeita uma resposta incompatível com o painel de resultados', async () => {
@@ -66,6 +83,17 @@ describe('análise de foto do posto de trabalho', () => {
       new Blob([], { type: 'image/jpeg' }),
       new AbortController().signal,
     )).rejects.toThrow('Resposta de análise inválida.');
+  });
+
+  it('respeita o cancelamento antes de ler ou transmitir o JPEG', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(analyzeSetupPhoto(new Blob([], { type: 'image/jpeg' }), controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
